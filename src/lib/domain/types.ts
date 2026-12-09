@@ -389,6 +389,8 @@ export interface Campaign {
   id: string;
   name: string;
   description?: string;
+  /** Approved offer text the agent may repeat on calls. Fixed once guests are queued on Sarvam. */
+  offer?: string;
   agentConfigId: string;
   contactSelection: ContactSelection;
   language: CampaignLanguageMode;

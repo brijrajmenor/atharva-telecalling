@@ -60,11 +60,14 @@ Each guest in a cohort is sent as:
     "customer_name": "…",
     "hotel_name": "…",
     "agent_name": "…",
-    "previous_enquiry": "…"
+    "previous_enquiry": "…",
+    "campaign_offer": "…"
   },
   "app_overrides": { "initial_language_name": "…" }
 }
 ```
+
+`campaign_offer` is the optional "Offer for guests" text from the campaign form (empty when there is none, cut to 300 characters). It is fixed once guests are queued on Sarvam. The agent prompt tells the agent it may repeat only this offer.
 
 `previous_enquiry` is cut to 300 characters. The language is either the campaign's language or
 the guest's preferred language, depending on the campaign setting.

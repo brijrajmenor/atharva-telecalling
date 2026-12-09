@@ -75,6 +75,7 @@ export function toCohortUser(
   contact: Pick<Contact, "id" | "fullName" | "phone" | "previousEnquiry" | "preferredLanguage">,
   config: Pick<AgentConfiguration, "hotelName" | "agentName" | "primaryLanguage">,
   language: CampaignLanguageMode,
+  offer?: string,
 ): SarvamCohortUserRecord {
   const initialLanguage = language === "contact_preference" ? contact.preferredLanguage ?? config.primaryLanguage : language;
   return {
@@ -85,6 +86,8 @@ export function toCohortUser(
       hotel_name: config.hotelName,
       agent_name: config.agentName,
       previous_enquiry: (contact.previousEnquiry ?? "").slice(0, 300),
+      // Always sent (empty when the campaign has no offer) so the agent variable is never unset.
+      campaign_offer: (offer ?? "").slice(0, 300),
     },
     app_overrides: { initial_language_name: initialLanguage },
   };

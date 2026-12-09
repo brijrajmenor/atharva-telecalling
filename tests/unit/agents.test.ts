@@ -82,6 +82,13 @@ describe("readiness and cohort records", () => {
     expect(String(rec.app_variables?.previous_enquiry)).toHaveLength(300);
     expect(toCohortUser(contact, config, "English").app_overrides?.initial_language_name).toBe("English");
   });
+
+  it("always sends campaign_offer as a string, empty when the campaign has none", () => {
+    const contact = { id: "c1", fullName: "Asha", phone: "+919876543210" };
+    expect(toCohortUser(contact, config, "English").app_variables?.campaign_offer).toBe("");
+    expect(toCohortUser(contact, config, "English", "Free dinner for two").app_variables?.campaign_offer).toBe("Free dinner for two");
+    expect(String(toCohortUser(contact, config, "English", "x".repeat(400)).app_variables?.campaign_offer)).toHaveLength(300);
+  });
 });
 
 describe("configurations read back from the Realtime Database", () => {

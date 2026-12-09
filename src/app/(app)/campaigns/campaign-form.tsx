@@ -50,6 +50,7 @@ import { cn } from "@/lib/utils";
 interface FormState {
   name: string;
   description: string;
+  offer: string;
   agentConfigId: string;
   mode: ContactSelection["mode"];
   sources: ContactSource[];
@@ -68,7 +69,7 @@ interface FormState {
 }
 
 const STEPS: (StepDef & { fields: string[] })[] = [
-  { id: "details", label: "Details", description: "Name and agent", fields: ["name", "description", "agentConfigId"] },
+  { id: "details", label: "Details", description: "Name and agent", fields: ["name", "description", "offer", "agentConfigId"] },
   { id: "audience", label: "Guests", description: "Who will be called", fields: ["contactSelection", "language"] },
   {
     id: "schedule",
@@ -88,6 +89,7 @@ function initialState(campaign: Campaign | undefined, defaultHours: { start: str
     return {
       name: campaign.name,
       description: campaign.description ?? "",
+      offer: campaign.offer ?? "",
       agentConfigId: campaign.agentConfigId,
       mode: campaign.contactSelection.mode,
       sources: campaign.contactSelection.sources ?? [],
@@ -109,6 +111,7 @@ function initialState(campaign: Campaign | undefined, defaultHours: { start: str
   return {
     name: "",
     description: "",
+    offer: "",
     agentConfigId: "",
     mode: "all_eligible",
     sources: [],
@@ -131,6 +134,7 @@ function toInput(s: FormState): CampaignInput {
   return {
     name: s.name,
     description: s.description,
+    offer: s.offer,
     agentConfigId: s.agentConfigId,
     contactSelection: {
       mode: s.mode,
@@ -325,6 +329,27 @@ export function CampaignForm({ campaign }: { campaign?: Campaign }) {
                 />
               </FormField>
               <FormField
+                label="Offer for guests"
+                htmlFor="offer"
+                optional
+                error={visibleError("offer")}
+                description={
+                  locked
+                    ? "The offer can't change once guests are queued on Sarvam."
+                    : "The agent may say exactly this, once, to interested guests. Get it approved by the reservations team first. Leave empty for no offer."
+                }
+              >
+                <Textarea
+                  {...fieldAria("offer", visibleError("offer"))}
+                  value={state.offer}
+                  onChange={(e) => set("offer", e.target.value)}
+                  maxLength={300}
+                  rows={3}
+                  disabled={locked}
+                  placeholder="Stay two nights around New Year's Eve and enjoy a complimentary dinner for two"
+                />
+              </FormField>
+              <FormField
                 label="AI agent"
                 htmlFor="agentConfigId"
                 error={visibleError("agentConfigId")}
@@ -393,6 +418,7 @@ export function CampaignForm({ campaign }: { campaign?: Campaign }) {
                 items={[
                   { label: "Name", value: state.name },
                   { label: "Description", value: state.description || undefined },
+                  { label: "Offer", value: state.offer || "None" },
                   { label: "AI agent", value: agent ? `${agent.label} · ${agent.agentName}` : undefined },
                   {
                     label: "Guests",

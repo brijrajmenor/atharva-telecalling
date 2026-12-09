@@ -31,6 +31,9 @@ export const PUT = hotelRoute<Params>(MANAGERS, async (request, ctx, params) => 
     };
   }
 
+  // The offer is baked into every guest record already queued on Sarvam, so it cannot change.
+  if (existing.status !== "draft") input.offer = existing.offer;
+
   const now = Date.now();
   const updated: Campaign = clean({
     ...existing,

@@ -45,6 +45,7 @@ export function toCampaignRecord(
   return {
     name: input.name,
     description: input.description,
+    offer: input.offer,
     agentConfigId: input.agentConfigId,
     contactSelection: clean({
       mode: input.contactSelection.mode,
@@ -353,7 +354,7 @@ export async function uploadLaunchBatch(hotelId: string, campaignId: string, act
         cohort = await streamCohort(
           job.sarvamCampaignId,
           name,
-          eligibleNow.map((c) => toCohortUser(c, agent, campaign.language)),
+          eligibleNow.map((c) => toCohortUser(c, agent, campaign.language, campaign.offer)),
         );
       }
       accepted = cohort.result?.valid_records ?? eligibleNow.length;

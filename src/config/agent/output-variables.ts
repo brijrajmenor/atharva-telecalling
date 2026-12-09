@@ -104,4 +104,5 @@ export const INPUT_VARIABLES = [
   { name: "hotel_name", description: "Hotel name from the agent configuration." },
   { name: "agent_name", description: "Name the agent introduces itself with." },
   { name: "previous_enquiry", description: "Short note about the customer's earlier enquiry (may be empty)." },
+  { name: "campaign_offer", description: "Approved offer for this campaign, set on the campaign in this app (empty when there is none)." },
 ] as const;

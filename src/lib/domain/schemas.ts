@@ -162,6 +162,8 @@ export const campaignInputSchema = z.object({
     .min(3, "Use at least 3 characters.")
     .regex(/^[\w\- ]+$/, "Use letters, numbers, spaces, hyphens or underscores."),
   description: optionalText(150),
+  /** Approved offer the agent may mention on this campaign's calls (sent as the campaign_offer variable). */
+  offer: optionalText(300),
   agentConfigId: z.string().min(1, "Choose an agent configuration."),
   contactSelection: z.object({
     mode: z.enum(["all_eligible", "filtered", "selected"]),
