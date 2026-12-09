@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { PhoneOff, ShieldAlert, ShieldCheck } from "lucide-react";
+import { useHotel } from "@/components/providers/hotel-provider";
 import { useIntegrationStatus } from "@/hooks/use-integration-status";
 import { cn } from "@/lib/utils";
 import { RailTooltip } from "./rail-tooltip";
@@ -9,13 +10,17 @@ import { RailTooltip } from "./rail-tooltip";
 /**
  * Persistent indicator of whether this deployment can place calls. Three gates must be open:
  * the OUTBOUND_CALLING_ENABLED switch, Sarvam credentials, and the admin compliance attestation.
+ * Admins get a link to the launch checklist; everyone else sees the same status as plain text,
+ * because Settings is admin-only.
  */
 export function CallingStatus({ className, collapsed }: { className?: string; collapsed?: boolean }) {
   const { data, loading, complianceComplete, canLaunchCampaigns } = useIntegrationStatus();
+  const { can } = useHotel();
   if (loading && !data) {
     return <div className={cn("rounded-md bg-sidebar-accent/50", collapsed ? "size-9" : "h-[3.25rem]", className)} aria-hidden />;
   }
 
+  const admin = can("admin");
   let tone: "off" | "warn" | "ok" = "ok";
   let title = "Calling enabled";
   let detail = "All launch checks passed";
@@ -23,32 +28,27 @@ export function CallingStatus({ className, collapsed }: { className?: string; co
   if (!data?.callingEnabled) {
     tone = "off";
     title = "Calling switched off";
-    detail = "OUTBOUND_CALLING_ENABLED is not set";
+    detail = admin ? "OUTBOUND_CALLING_ENABLED is not set" : "Ask an admin to turn it on";
     Icon = PhoneOff;
   } else if (!data.sarvamConfigured) {
     tone = "warn";
     title = "Sarvam not connected";
-    detail = "Add API credentials";
+    detail = admin ? "Add API credentials" : "Ask an admin to connect it";
     Icon = ShieldAlert;
   } else if (!complianceComplete) {
     tone = "warn";
     title = "Compliance pending";
-    detail = "Complete the launch checklist";
+    detail = admin ? "Complete the launch checklist" : "Waiting for admin sign-off";
     Icon = ShieldAlert;
   }
 
-  return (
-    <RailTooltip label={collapsed ? `${title}: ${detail}` : undefined}>
-    <Link
-      href="/settings/compliance"
-      className={cn(
-        "flex items-start gap-2.5 rounded-md border text-left transition-colors outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50",
-        collapsed ? "size-9 items-center justify-center" : "px-2.5 py-2",
-        className,
-      )}
-      aria-label={`${title}. ${detail}. Open compliance settings.`}
-      data-ready={canLaunchCampaigns}
-    >
+  const frame = cn(
+    "flex items-start gap-2.5 rounded-md border text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+    collapsed ? "size-9 items-center justify-center" : "px-2.5 py-2",
+    className,
+  );
+  const content = (
+    <>
       <Icon
         aria-hidden
         className={cn(
@@ -65,7 +65,34 @@ export function CallingStatus({ className, collapsed }: { className?: string; co
           <span className="truncate text-[0.6875rem] text-muted-foreground">{detail}</span>
         </span>
       )}
-    </Link>
+    </>
+  );
+
+  if (!admin) {
+    return (
+      <RailTooltip label={collapsed ? `${title}: ${detail}` : undefined}>
+        <div
+          className={frame}
+          data-ready={canLaunchCampaigns}
+          // Icon-only in the rail: give it a name, and let keyboard focus open the tooltip.
+          {...(collapsed ? { role: "img", "aria-label": `${title}. ${detail}.`, tabIndex: 0 } : {})}
+        >
+          {content}
+        </div>
+      </RailTooltip>
+    );
+  }
+
+  return (
+    <RailTooltip label={collapsed ? `${title}: ${detail}` : undefined}>
+      <Link
+        href="/settings/compliance"
+        className={cn(frame, "transition-colors hover:bg-sidebar-accent")}
+        aria-label={`${title}. ${detail}. Open compliance settings.`}
+        data-ready={canLaunchCampaigns}
+      >
+        {content}
+      </Link>
     </RailTooltip>
   );
 }

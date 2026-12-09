@@ -7,6 +7,16 @@ export function fmtNumber(n: number | undefined | null): string {
   return numberFmt.format(n ?? 0);
 }
 
+// Both digit bounds are set: some engines reject a maximum below INR's default minimum of 2.
+const inrWholeFmt = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const inrPaiseFmt = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Rupees in Indian grouping: "₹1,23,456" for whole rupees, "₹12.50" otherwise. */
+export function fmtInr(amount: number | undefined | null): string {
+  const n = amount ?? 0;
+  return Number.isInteger(n) ? inrWholeFmt.format(n) : inrPaiseFmt.format(n);
+}
+
 export function fmtPercent(part: number, whole: number): string {
   if (!whole) return "—";
   const pct = (part / whole) * 100;

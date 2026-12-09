@@ -7,7 +7,7 @@ import { ok } from "@/lib/server/http";
  * Safe to retry: a batch is locked while it uploads, and a batch that may already have
  * reached Sarvam is looked up by cohort name before it is sent again.
  */
-export const POST = hotelRoute<{ hotelId: string; campaignId: string }>(MANAGERS, async (_request, ctx, params) => {
+export const POST = hotelRoute<{ hotelId: string; campaignId: string }>(MANAGERS, { sensitive: true }, async (_request, ctx, params) => {
   const result = await uploadLaunchBatch(ctx.hotelId, assertKey(params.campaignId, "campaign"), ctx.user.uid);
   return ok(result);
 });

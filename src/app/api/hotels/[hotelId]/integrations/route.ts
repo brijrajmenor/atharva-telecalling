@@ -20,7 +20,7 @@ export const GET = hotelRoute<{ hotelId: string }>(ALL_ROLES, async () => {
 });
 
 /** Live connectivity test: lists one campaign with the configured key. Places no calls. */
-export const POST = hotelRoute<{ hotelId: string }>(ADMINS, async () => {
+export const POST = hotelRoute<{ hotelId: string }>(ADMINS, { sensitive: true }, async () => {
   const started = Date.now();
   try {
     const page = await listCampaigns({ limit: 1 });

@@ -35,9 +35,9 @@ export const ROLE_LABELS: Record<Role, string> = {
 };
 
 export const ROLE_DESCRIPTIONS: Record<Role, string> = {
-  admin: "Full access, including integrations, compliance and team.",
-  manager: "Runs campaigns, manages contacts and leads.",
-  staff: "Works assigned leads and follow-ups. Read-only elsewhere.",
+  admin: "Full access, including AI agent, settings, team, and call minutes and cost.",
+  manager: "Runs campaigns and manages contacts and leads.",
+  staff: "Works assigned leads and follow-ups. Can view campaigns, calls and contacts.",
 };
 
 export interface UserProfile {
@@ -590,6 +590,8 @@ export interface Lead extends BookingRequirements {
 export interface FollowUp {
   id: string;
   leadId: string;
+  /** Copied from the lead when the follow-up is created, so lists don't need to load leads. Absent on older records. */
+  customerName?: string;
   dueAt: number;
   assignedTo?: string;
   note?: string;

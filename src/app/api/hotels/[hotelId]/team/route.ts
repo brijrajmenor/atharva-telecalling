@@ -9,7 +9,7 @@ import { HttpError, ok, parseJson } from "@/lib/server/http";
  * Adds a team member. Creates the Firebase Auth user if needed (with a random password they
  * never see); the browser then sends a password-reset email so they choose their own.
  */
-export const POST = hotelRoute<{ hotelId: string }>(ADMINS, async (request, ctx) => {
+export const POST = hotelRoute<{ hotelId: string }>(ADMINS, { sensitive: true }, async (request, ctx) => {
   const input = await parseJson(request, teamMemberSchema);
   const auth = adminAuth();
   const db = adminDb();

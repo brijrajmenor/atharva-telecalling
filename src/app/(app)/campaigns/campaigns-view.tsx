@@ -12,6 +12,7 @@ import { StatusBadge } from "@/components/app/status-badge";
 import { FacetFilter, TableSearch, TableToolbar } from "@/components/app/table-toolbar";
 import { useHotel } from "@/components/providers/hotel-provider";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { useRtdbList } from "@/hooks/use-rtdb";
 import { CAMPAIGN_STATUS_META } from "@/lib/domain/status";
 import { CAMPAIGN_STATUSES, CAMPAIGN_STATUS_LABELS, type Campaign, type CampaignStatus } from "@/lib/domain/types";
@@ -131,7 +132,7 @@ export function CampaignsView() {
   const filtered = !!query || statuses.length > 0;
 
   return (
-    <div className="space-y-6">
+    <div className={cn("space-y-6", "stagger-enter")}>
       <PageHeader
         title="Campaigns"
         description={

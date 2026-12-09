@@ -4,6 +4,7 @@ import { ALL_ROLES, assertKey, hotelRoute } from "@/lib/server/auth";
 import { newKey } from "@/lib/server/contacts";
 import { adminDb } from "@/lib/server/firebase-admin";
 import { HttpError, ok, parseJson } from "@/lib/server/http";
+import { settledValue } from "@/lib/server/settled";
 
 type Params = { hotelId: string; leadId: string };
 
@@ -11,9 +12,17 @@ export const PATCH = hotelRoute<Params>(ALL_ROLES, async (request, ctx, params) 
   const leadId = assertKey(params.leadId, "lead");
   const db = adminDb();
   const ref = db.ref(`leads/${ctx.hotelId}/${leadId}`);
-  const lead = (await ref.get()).val() as Lead | null;
+  // The lead, the body and the new assignee's membership load together. Errors are still
+  // reported in the original order: 404, invalid body, 403, then unknown assignee.
+  const inputRead = parseJson(request, leadUpdateSchema);
+  const [leadRead, inputResult, assigneeRead] = await Promise.allSettled([
+    ref.get(),
+    inputRead,
+    inputRead.then((body) => (body.assignedTo ? db.ref(`hotelMembers/${ctx.hotelId}/${body.assignedTo}`).get() : null)),
+  ]);
+  const lead = settledValue(leadRead).val() as Lead | null;
   if (!lead) throw new HttpError(404, "Lead not found.");
-  const input = await parseJson(request, leadUpdateSchema);
+  const input = settledValue(inputResult);
 
   const isStaff = ctx.member.role === "staff";
   if (isStaff && lead.assignedTo && lead.assignedTo !== ctx.user.uid) {
@@ -23,7 +32,7 @@ export const PATCH = hotelRoute<Params>(ALL_ROLES, async (request, ctx, params) 
     throw new HttpError(403, "Only managers can assign leads to other people.");
   }
   if (input.assignedTo) {
-    const member = (await db.ref(`hotelMembers/${ctx.hotelId}/${input.assignedTo}`).get()).val() as HotelMember | null;
+    const member = settledValue(assigneeRead)?.val() as HotelMember | null | undefined;
     if (!member) throw new HttpError(422, "That person is not a member of this hotel.");
   }
 

@@ -6,13 +6,15 @@ import { useMemo, useState } from "react";
 import { DataTable, type Column } from "@/components/app/data-table";
 import { DemoBadge } from "@/components/app/demo-badge";
 import { EmptyState } from "@/components/app/empty-state";
+import { LoadMoreNote } from "@/components/app/load-more";
 import { PageHeader } from "@/components/app/page-header";
 import { Panel } from "@/components/app/panel";
 import { StatusBadge } from "@/components/app/status-badge";
 import { FacetFilter, SelectionBar, TableSearch, TableToolbar } from "@/components/app/table-toolbar";
 import { useHotel } from "@/components/providers/hotel-provider";
 import { Button } from "@/components/ui/button";
-import { useRtdbList } from "@/hooks/use-rtdb";
+import { cn } from "@/lib/utils";
+import { useRtdbLatest } from "@/hooks/use-rtdb";
 import type { StatusMeta } from "@/lib/domain/status";
 import {
   CONSENT_LABELS,
@@ -36,9 +38,12 @@ const INELIGIBLE: StatusMeta = { label: "Not callable", tone: "neutral", icon: C
 
 type Eligibility = "eligible" | "ineligible";
 
+/** Contacts load newest-updated first, this many at a time. */
+const PAGE = 500;
+
 export function ContactsView() {
   const { hotelId, can } = useHotel();
-  const contacts = useRtdbList<Contact>(hotelId ? `contacts/${hotelId}` : null);
+  const contacts = useRtdbLatest<Contact>(hotelId ? `contacts/${hotelId}` : null, { orderByChild: "updatedAt", pageSize: PAGE });
   const [query, setQuery] = useState("");
   const [eligibility, setEligibility] = useState<Eligibility[]>([]);
   const [consent, setConsent] = useState<ConsentStatus[]>([]);
@@ -146,7 +151,7 @@ export function ContactsView() {
   const manager = can("manager");
 
   return (
-    <div className="space-y-6">
+    <div className={cn("space-y-6", "stagger-enter")}>
       <PageHeader
         title="Contacts"
         description="Guests who asked to hear from you. A guest can only be called with recorded consent, a valid Indian mobile number, no NDNC registration and no opt-out."
@@ -223,6 +228,9 @@ export function ContactsView() {
                 <Download aria-hidden /> Export selected
               </Button>
             </SelectionBar>
+            {contacts.capped && (
+              <LoadMoreNote shown={contacts.data.length} noun="guests" step={PAGE} loading={contacts.loadingMore} onLoadMore={contacts.loadMore} />
+            )}
           </div>
         )}
         <DataTable
@@ -235,7 +243,15 @@ export function ContactsView() {
           selection={{ selected, onChange: setSelected }}
           empty={
             filtered ? (
-              <EmptyState compact title="No guests match" description="Try a different search or clear the filters." />
+              <EmptyState
+                compact
+                title="No guests match"
+                description={
+                  contacts.capped
+                    ? "Only the latest guests are searched. Load more above to look further back, or clear the filters."
+                    : "Try a different search or clear the filters."
+                }
+              />
             ) : (
               <EmptyState
                 icon={Users}

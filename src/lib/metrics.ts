@@ -1,5 +1,6 @@
 import type { CallOutcome, CallRecord, Campaign, FollowUp, Lead, LeadStatus } from "@/lib/domain/types";
 import { CALL_OUTCOMES, LEAD_STATUSES, OPEN_LEAD_STATUSES } from "@/lib/domain/types";
+import { billableMinutes } from "@/config/billing";
 import { fmtDuration, fmtNumber, pluralize } from "@/lib/format";
 
 /**
@@ -35,12 +36,14 @@ export interface DailyPoint {
   /** Talk time of answered calls that day, and how many of them had a duration. */
   talkSec: number;
   talkCalls: number;
+  /** Billable minutes of that day's calls, each rounded up to the whole minute. */
+  billableMin: number;
 }
 
-const COUNT_KEYS = ["connected", "notConnected", "total", "interested", "qualified", "bookings", "talkSec", "talkCalls"] as const;
+const COUNT_KEYS = ["connected", "notConnected", "total", "interested", "qualified", "bookings", "talkSec", "talkCalls", "billableMin"] as const;
 
 function emptyPoint(day: string, label: string): DailyPoint {
-  return { day, label, connected: 0, notConnected: 0, total: 0, interested: 0, qualified: 0, bookings: 0, talkSec: 0, talkCalls: 0 };
+  return { day, label, connected: 0, notConnected: 0, total: 0, interested: 0, qualified: 0, bookings: 0, talkSec: 0, talkCalls: 0, billableMin: 0 };
 }
 
 const QUALIFIED_STATUSES: LeadStatus[] = ["qualified", "booking_pending", "booking_confirmed"];
@@ -55,6 +58,8 @@ export interface DashboardMetrics {
   callbacks: number;
   optOuts: number;
   avgTalkSec: number | null;
+  /** Billable minutes across the period's calls (each call rounded up; see config/billing). */
+  totalBillableMinutes: number;
   leadsCreated: number;
   qualifiedLeads: number;
   bookingsConfirmed: number;
@@ -108,6 +113,15 @@ export function computeDashboard(input: {
     }
     p.total += 1;
   }
+  // Every call in the period with a duration is billed, whatever its status.
+  let totalBillableMinutes = 0;
+  for (const c of calls) {
+    const min = billableMinutes(c.durationSec);
+    if (!min) continue;
+    totalBillableMinutes += min;
+    const p = buckets.get(istDayKey(c.initiatedAt));
+    if (p) p.billableMin += min;
+  }
 
   const leadsInRange = input.leads.filter((l) => l.createdAt >= since && l.createdAt <= now);
   const qualifiedInRange = leadsInRange.filter((l) => QUALIFIED_STATUSES.includes(l.status));
@@ -140,6 +154,7 @@ export function computeDashboard(input: {
     callbacks: outcomeCounts.get("callback_requested") ?? 0,
     optOuts: outcomeCounts.get("opted_out") ?? 0,
     avgTalkSec: talk.length ? talk.reduce((a, b) => a + b, 0) / talk.length : null,
+    totalBillableMinutes,
     leadsCreated: leadsInRange.length,
     qualifiedLeads: qualifiedInRange.length,
     bookingsConfirmed: bookedAt.length,

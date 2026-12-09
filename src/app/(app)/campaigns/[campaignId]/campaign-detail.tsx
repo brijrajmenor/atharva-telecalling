@@ -23,7 +23,7 @@ import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { DataTable, type Column } from "@/components/app/data-table";
 import { DemoBadge } from "@/components/app/demo-badge";
 import { EmptyState } from "@/components/app/empty-state";
-import { KpiStrip } from "@/components/app/kpi-strip";
+import { KpiStrip, type Kpi } from "@/components/app/kpi-strip";
 import { Notice } from "@/components/app/notice";
 import { PageHeader } from "@/components/app/page-header";
 import { DetailList, Panel } from "@/components/app/panel";
@@ -32,6 +32,7 @@ import { useHotel } from "@/components/providers/hotel-provider";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CALL_RATE_INR_PER_MIN, billableMinutes, estimateCostInr } from "@/config/billing";
 import { useIntegrationStatus } from "@/hooks/use-integration-status";
 import { useRtdbList, useRtdbValue } from "@/hooks/use-rtdb";
 import { api, errorMessage } from "@/lib/api-client";
@@ -47,7 +48,7 @@ import {
   type HotelMember,
 } from "@/lib/domain/types";
 import { firebase } from "@/lib/firebase/client";
-import { downloadCsv, fmtDateTime, fmtDuration, fmtNumber, fmtPercent, fmtRelative, pluralize } from "@/lib/format";
+import { downloadCsv, fmtDateTime, fmtDuration, fmtInr, fmtNumber, fmtPercent, fmtRelative, pluralize } from "@/lib/format";
 import { checkAgentReadiness } from "@/lib/integrations/sarvam/agents";
 import { campaignProgress } from "@/lib/metrics";
 import { LaunchDialog } from "./launch-dialog";
@@ -65,6 +66,12 @@ const HISTORY_LABELS: Record<string, string> = {
   exclusions_handled: "Opt-outs excluded in Sarvam",
 };
 
+/**
+ * KpiStrip fills rows evenly with 4 or 6 tiles. With 5 (no minutes tile), the last tile spans
+ * the gap in the 2- and 3-column layouts until all five fit on one row at xl.
+ */
+const FIVE_TILE_STRIP = "lg:grid-cols-3 [&>:last-child]:col-span-2 xl:[&>:last-child]:col-span-1";
+
 export function CampaignDetail() {
   const { campaignId } = useParams<{ campaignId: string }>();
   const router = useRouter();
@@ -75,14 +82,19 @@ export function CampaignDetail() {
   const agent = useRtdbValue<AgentConfiguration>(hotelId && c ? `agentConfigurations/${hotelId}/${c.agentConfigId}` : null);
   const members = useRtdbValue<Record<string, HotelMember>>(hotelId ? `hotelMembers/${hotelId}` : null);
   const calls = useRtdbList<CallRecord>(hotelId ? `calls/${hotelId}` : null, { orderByChild: "campaignId", equalTo: campaignId });
-  // Contacts are only needed to preview the audience before launch.
-  const contacts = useRtdbList<Contact>(hotelId && c?.status === "draft" ? `contacts/${hotelId}` : null);
+  // Contacts are only needed to preview the audience before launch. Only eligible guests can be
+  // included (see selectContacts), so the indexed query skips everyone else; `excluded` isn't shown here.
+  const contacts = useRtdbList<Contact>(hotelId && c?.status === "draft" ? `contacts/${hotelId}` : null, {
+    orderByChild: "eligible",
+    equalTo: true,
+  });
 
   const [launchOpen, setLaunchOpen] = useState(false);
   const [resume, setResume] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
   const sortedCalls = useMemo(() => [...calls.data].sort((a, b) => b.initiatedAt - a.initiatedAt), [calls.data]);
+  const callMinutes = useMemo(() => calls.data.reduce((sum, call) => sum + billableMinutes(call.durationSec), 0), [calls.data]);
   const audience = useMemo(() => (c ? selectContacts(c, contacts.data) : { included: [], excluded: 0 }), [c, contacts.data]);
   const history = useMemo(
     () => Object.entries(c?.history ?? {}).map(([id, h]) => ({ id, ...h })).sort((a, b) => b.at - a.at),
@@ -109,6 +121,8 @@ export function CampaignDetail() {
   }
 
   const isManager = can("manager");
+  // Minutes and cost are for admins; everyone else sees call counts only.
+  const isAdmin = can("admin");
   const p = campaignProgress(c);
   const readiness = checkAgentReadiness(agent.data);
   const launchIncomplete = c.status === "launching" && !!c.launch && !c.launch.completedAt;
@@ -166,7 +180,9 @@ export function CampaignDetail() {
       hideBelow: "sm",
       cell: (r) => (r.status === "connected" ? <StatusBadge meta={OUTCOME_META[r.outcome]} /> : <span className="text-muted-foreground">—</span>),
     },
-    { id: "talk", header: "Talk time", align: "right", hideBelow: "md", sortValue: (r) => r.durationSec, cell: (r) => fmtDuration(r.durationSec) },
+    ...(isAdmin
+      ? [{ id: "talk", header: "Talk time", align: "right", hideBelow: "md", sortValue: (r) => r.durationSec, cell: (r) => fmtDuration(r.durationSec) } satisfies Column<CallRecord>]
+      : []),
     {
       id: "when",
       header: "When",
@@ -175,6 +191,30 @@ export function CampaignDetail() {
       cell: (r) => <span className="text-muted-foreground">{fmtRelative(r.initiatedAt)}</span>,
     },
   ];
+
+  // Billable minutes from the campaign's own calls once they load. Until then (or if they can't be
+  // read), the server total is a close approximation; it rounds once overall, not per call.
+  const exactMinutes = !calls.loading && !calls.error;
+  const minutes = exactMinutes ? callMinutes : billableMinutes(c.stats?.totalDurationSec);
+  const minutesKpi: Kpi = {
+    label: "Call minutes",
+    value: exactMinutes ? (
+      fmtNumber(minutes)
+    ) : (
+      <>
+        <span aria-hidden>~</span>
+        <span className="sr-only">About </span>
+        {fmtNumber(minutes)}
+      </>
+    ),
+    caption: (
+      <>
+        <span aria-hidden>≈ </span>
+        <span className="sr-only">Estimated cost </span>
+        {fmtInr(estimateCostInr(minutes))} at {fmtInr(CALL_RATE_INR_PER_MIN)}/min
+      </>
+    ),
+  };
 
   const actions = isManager && (
     <>
@@ -354,6 +394,7 @@ export function CampaignDetail() {
 
       {c.status !== "draft" && (
         <KpiStrip
+          className={isAdmin ? undefined : FIVE_TILE_STRIP}
           items={[
             { label: "Guests queued", value: fmtNumber(p.queued), caption: c.stats?.contactsExcluded ? `${fmtNumber(c.stats.contactsExcluded)} excluded` : undefined },
             {
@@ -364,7 +405,7 @@ export function CampaignDetail() {
             { label: "Connected", value: fmtNumber(p.connected), caption: p.attempts ? `${fmtPercent(p.connected, p.attempts)} connect rate` : undefined },
             { label: "Interested", value: fmtNumber(p.interested), caption: `${fmtNumber(p.callbacks)} asked for a callback`, emphasis: true },
             { label: "Opted out", value: fmtNumber(p.optOuts), caption: "added to suppression list" },
-            { label: "Avg. talk time", value: p.avgTalkSec ? fmtDuration(p.avgTalkSec) : "—" },
+            ...(isAdmin ? [minutesKpi] : []),
           ]}
         />
       )}
@@ -424,12 +465,15 @@ export function CampaignDetail() {
               items={[
                 {
                   label: "AI agent",
-                  value: agent.data ? (
+                  // The agent pages are admin-only, so others see the name without a link.
+                  value: !agent.data ? (
+                    "Configuration removed"
+                  ) : isAdmin ? (
                     <Link className="underline-offset-4 hover:underline" href={`/agents/${agent.data.id}`}>
                       {agent.data.label} · {agent.data.agentName}
                     </Link>
                   ) : (
-                    "Configuration removed"
+                    `${agent.data.label} · ${agent.data.agentName}`
                   ),
                 },
                 {

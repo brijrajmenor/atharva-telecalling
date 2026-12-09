@@ -10,7 +10,7 @@ import { logger } from "@/lib/server/logger";
  * Admin attestation of the pre-launch compliance checklist. Campaign launches are refused
  * until every item is confirmed. The attestation records who confirmed it and when.
  */
-export const PUT = hotelRoute<{ hotelId: string }>(ADMINS, async (request, ctx) => {
+export const PUT = hotelRoute<{ hotelId: string }>(ADMINS, { sensitive: true }, async (request, ctx) => {
   const input = await parseJson(request, complianceSchema);
   const allConfirmed = [
     input.dltRegistered,

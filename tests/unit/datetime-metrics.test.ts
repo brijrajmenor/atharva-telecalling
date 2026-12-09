@@ -68,6 +68,39 @@ describe("metrics", () => {
     expect(m.bookingsConfirmed).toBe(1);
   });
 
+  it("totals billable minutes per call, rounded up, over the same calls it counts", () => {
+    const yesterday = now - 86_400_000;
+    const calls = [
+      call({ durationSec: 61 }), // 2 min
+      call({ durationSec: 30, outcome: "not_interested" }), // 1 min
+      call({ status: "no_answer", outcome: "no_conversation", durationSec: 5 }), // 1 min: any duration bills
+      call({ status: "failed", outcome: "no_conversation" }), // no duration: 0
+      call({ durationSec: 120, initiatedAt: yesterday }), // 2 min, yesterday
+      call({ source: "test", durationSec: 600 }), // test calls are left out by default
+      call({ durationSec: 600, initiatedAt: rangeStart(7, now) - 1 }), // before the period
+    ];
+    const m = computeDashboard({ calls, leads: [], campaigns: [], followUps: [], since: rangeStart(7, now), now });
+    expect(m.totalBillableMinutes).toBe(6);
+    expect(m.daily.at(-1)?.billableMin).toBe(4);
+    expect(m.daily.at(-2)?.billableMin).toBe(2);
+    expect(m.daily.reduce((sum, d) => sum + d.billableMin, 0)).toBe(m.totalBillableMinutes);
+    expect(trendPoints(m.daily, (p) => p.billableMin).map((p) => p.value)).toEqual([0, 0, 0, 0, 0, 2, 4]);
+
+    const withTests = computeDashboard({ calls, leads: [], campaigns: [], followUps: [], since: rangeStart(7, now), now, includeTestCalls: true });
+    expect(withTests.totalBillableMinutes).toBe(16);
+
+    const empty = computeDashboard({ calls: [], leads: [], campaigns: [], followUps: [], since: rangeStart(7, now), now });
+    expect(empty.totalBillableMinutes).toBe(0);
+  });
+
+  it("sums billable minutes into weekly trend points for long ranges", () => {
+    const m = computeDashboard({ calls: [call({ durationSec: 90 }), call({ durationSec: 1 })], leads: [], campaigns: [], followUps: [], since: rangeStart(90, now), now });
+    const weekly = trendPoints(m.daily, (p) => p.billableMin);
+    expect(weekly).toHaveLength(13);
+    expect(weekly.at(-1)?.value).toBe(3);
+    expect(countDelta(m.totalBillableMinutes, 1, null)).toEqual({ direction: "up", text: "+2", tone: "neutral" });
+  });
+
   it("reports campaign progress from server stats", () => {
     const p = campaignProgress({ stats: { contactsQueued: 10, attempts: 4, connected: 2, totalDurationSec: 300 } } as never);
     expect(p).toMatchObject({ queued: 10, attempts: 4, connected: 2, connectRate: 0.5, avgTalkSec: 150 });

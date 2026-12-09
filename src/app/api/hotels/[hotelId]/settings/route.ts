@@ -7,7 +7,7 @@ import { z } from "zod";
 
 const bodySchema = settingsPatchSchema.extend({ hotel: hotelSchema.optional() });
 
-export const PATCH = hotelRoute<{ hotelId: string }>(ADMINS, async (request, ctx) => {
+export const PATCH = hotelRoute<{ hotelId: string }>(ADMINS, { sensitive: true }, async (request, ctx) => {
   const input = await parseJson(request, bodySchema);
   const now = Date.now();
   const updates: Record<string, unknown> = {};

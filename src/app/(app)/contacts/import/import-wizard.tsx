@@ -1,9 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import Papa from "papaparse";
 import { ArrowLeft, ArrowRight, CircleAlert, CircleCheck, CopyX, FileCheck2, LoaderCircle, RefreshCw, Upload } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DataTable, type Column } from "@/components/app/data-table";
 import { FileDropzone } from "@/components/app/file-dropzone";
@@ -22,7 +21,7 @@ import { Progress } from "@/components/ui/progress";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useRtdbList, useRtdbValue } from "@/hooks/use-rtdb";
+import type { CheckPhonesResult } from "@/app/api/hotels/[hotelId]/contacts/check-phones/route";
 import { api, errorMessage } from "@/lib/api-client";
 import {
   autoMapColumns,
@@ -41,11 +40,10 @@ import {
   CONTACT_SOURCE_LABELS,
   INELIGIBILITY_LABELS,
   type ConsentStatus,
-  type Contact,
   type ContactSource,
 } from "@/lib/domain/types";
 import { fmtNumber, pluralize } from "@/lib/format";
-import { formatPhone, phoneKey } from "@/lib/phone";
+import { formatPhone, parseIndianPhone, phoneKey } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -53,6 +51,11 @@ const MAX_ROWS = 20_000;
 /** Rows per request: keeps each request well under Netlify's 6 MB body and 60 s limits. */
 const CHUNK = 1000;
 const SKIP = "__skip";
+/** Numbers per duplicate check; the check-phones route accepts up to 5,000. */
+const CHECK_CHUNK = 5000;
+const NO_KEYS: Set<string> = new Set();
+
+type PapaModule = typeof import("papaparse");
 
 const STEPS = [
   { id: "upload", label: "Upload", description: "Choose a CSV file" },
@@ -85,11 +88,25 @@ interface Summary {
 
 type Filter = "all" | "problems" | "not_callable";
 
+/** Result of checking the file's numbers against Contacts and the do-not-call list. */
+interface PhoneCheck {
+  apiBase: string;
+  /** The keys that were checked; a new file or phone column means a new check. */
+  keys: string[];
+  existing: Set<string>;
+  suppressed: Set<string>;
+  error: string | null;
+}
+
+/** Loads the CSV parser only when a file is chosen, keeping it out of the page's first load. */
+async function loadPapa(): Promise<PapaModule> {
+  const mod = await import("papaparse");
+  return (mod as PapaModule & { default?: PapaModule }).default ?? mod;
+}
+
 export function ImportWizard() {
   const router = useRouter();
-  const { hotelId, apiBase, can } = useHotel();
-  const contacts = useRtdbList<Contact>(hotelId ? `contacts/${hotelId}` : null);
-  const suppression = useRtdbValue<Record<string, unknown>>(hotelId ? `suppressionList/${hotelId}` : null);
+  const { apiBase, can } = useHotel();
 
   const [step, setStep] = useState(0);
   const [parsed, setParsed] = useState<Parsed | null>(null);
@@ -104,9 +121,18 @@ export function ImportWizard() {
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [summary, setSummary] = useState<Summary | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [phoneCheck, setPhoneCheck] = useState<PhoneCheck | null>(null);
+  const [checkAttempt, setCheckAttempt] = useState(0);
 
-  function onFile(file: File) {
+  async function onFile(file: File) {
     setParseError(null);
+    let Papa: PapaModule;
+    try {
+      Papa = await loadPapa();
+    } catch {
+      setParseError("Couldn't load the file reader. Check your connection and try again.");
+      return;
+    }
     Papa.parse<Record<string, string>>(file, {
       header: true,
       skipEmptyLines: "greedy",
@@ -141,18 +167,61 @@ export function ImportWizard() {
     });
   }, [parsed, mapping]);
 
+  // Every valid number in the chosen phone column, as the keys Contacts and the do-not-call list use.
+  const phoneKeys = useMemo(() => {
+    const col = mapping.phone;
+    if (!parsed || !col) return [];
+    const keys = new Set<string>();
+    for (const row of parsed.rows) {
+      const phone = parseIndianPhone(row[col]);
+      if (phone.ok) keys.add(phoneKey(phone.e164));
+    }
+    return [...keys];
+  }, [parsed, mapping.phone]);
+
+  // Ask the server which numbers are already saved or blocked, as soon as the file is read, so
+  // the result is usually ready by the check step. Runs again if the phone column changes.
+  useEffect(() => {
+    if (!apiBase || !phoneKeys.length) return;
+    const controller = new AbortController();
+    const batches: string[][] = [];
+    for (let i = 0; i < phoneKeys.length; i += CHECK_CHUNK) batches.push(phoneKeys.slice(i, i + CHECK_CHUNK));
+    Promise.all(
+      batches.map((batch) =>
+        api<CheckPhonesResult>(`${apiBase}/contacts/check-phones`, { method: "POST", body: { phoneKeys: batch }, signal: controller.signal }),
+      ),
+    )
+      .then((results) =>
+        setPhoneCheck({
+          apiBase,
+          keys: phoneKeys,
+          existing: new Set(results.flatMap((r) => r.existing)),
+          suppressed: new Set(results.flatMap((r) => r.suppressed)),
+          error: null,
+        }),
+      )
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setPhoneCheck({ apiBase, keys: phoneKeys, existing: NO_KEYS, suppressed: NO_KEYS, error: errorMessage(error) });
+      });
+    return () => controller.abort();
+  }, [apiBase, phoneKeys, checkAttempt]);
+
+  const check = phoneCheck && phoneCheck.apiBase === apiBase && phoneCheck.keys === phoneKeys ? phoneCheck : null;
+  const checkError = check?.error ?? null;
+  // No valid numbers means nothing to check.
+  const checkReady = phoneKeys.length === 0 || (!!check && !check.error);
+
   const preview = useMemo<PreviewRow[]>(() => {
-    if (step < 2) return [];
-    const existing = new Set(contacts.data.map((c) => phoneKey(c.phone)));
-    const suppressed = new Set(Object.keys(suppression.data ?? {}));
+    if (step < 2 || !checkReady) return [];
     return buildImportPreview({
       rows: rawRows,
       defaults: { consentStatus: defaultConsent, consentMethod: consentMethod || undefined, source: defaultSource },
-      existingPhoneKeys: existing,
-      suppressedPhoneKeys: suppressed,
+      existingPhoneKeys: check?.existing ?? NO_KEYS,
+      suppressedPhoneKeys: check?.suppressed ?? NO_KEYS,
       duplicateStrategy,
     });
-  }, [step, rawRows, contacts.data, suppression.data, defaultConsent, consentMethod, defaultSource, duplicateStrategy]);
+  }, [step, checkReady, rawRows, check, defaultConsent, consentMethod, defaultSource, duplicateStrategy]);
 
   const stats = useMemo(() => {
     const s = { new: 0, update: 0, duplicate_existing: 0, duplicate_in_file: 0, invalid: 0, callable: 0 } as Record<PreviewStatus | "callable", number>;
@@ -283,7 +352,7 @@ export function ImportWizard() {
       {step === 0 && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="space-y-3">
-            <FileDropzone accept=".csv,text/csv" acceptLabel="CSV up to 5 MB, 20,000 rows" maxBytes={MAX_BYTES} onFile={onFile} />
+            <FileDropzone accept=".csv,text/csv" acceptLabel="CSV up to 5 MB, 20,000 rows" maxBytes={MAX_BYTES} onFile={(file) => void onFile(file)} />
             {parseError && <Notice tone="danger">{parseError}</Notice>}
           </div>
           <Panel title="What the file needs">
@@ -415,16 +484,36 @@ export function ImportWizard() {
             </fieldset>
           </Panel>
 
-          <KpiStrip
-            loading={contacts.loading}
-            items={[
-              { label: "Will be added", value: fmtNumber(stats.new) },
-              { label: "Will be updated", value: fmtNumber(stats.update) },
-              { label: "Skipped as duplicates", value: fmtNumber(stats.duplicate_existing + stats.duplicate_in_file) },
-              { label: "Can't import", value: fmtNumber(stats.invalid), caption: stats.invalid ? "fix and re-upload" : undefined },
-              { label: "Callable after import", value: fmtNumber(stats.callable), caption: `of ${fmtNumber(toImport)} imported`, emphasis: true },
-            ]}
-          />
+          {checkError && (
+            <Notice tone="danger">
+              <p className="font-medium">Couldn&apos;t check which numbers are already saved</p>
+              <p className="text-muted-foreground">{checkError}</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                onClick={() => {
+                  setPhoneCheck(null);
+                  setCheckAttempt((n) => n + 1);
+                }}
+              >
+                <RefreshCw aria-hidden /> Try again
+              </Button>
+            </Notice>
+          )}
+
+          {!checkError && (
+            <KpiStrip
+              loading={!checkReady}
+              items={[
+                { label: "Will be added", value: fmtNumber(stats.new) },
+                { label: "Will be updated", value: fmtNumber(stats.update) },
+                { label: "Skipped as duplicates", value: fmtNumber(stats.duplicate_existing + stats.duplicate_in_file) },
+                { label: "Can't import", value: fmtNumber(stats.invalid), caption: stats.invalid ? "fix and re-upload" : undefined },
+                { label: "Callable after import", value: fmtNumber(stats.callable), caption: `of ${fmtNumber(toImport)} imported`, emphasis: true },
+              ]}
+            />
+          )}
 
           {stats.callable === 0 && toImport > 0 && (
             <Notice tone="warning">
@@ -450,7 +539,7 @@ export function ImportWizard() {
               />
             }
           >
-            <DataTable caption="Import preview" rows={visibleRows} columns={columns} getRowId={(r) => String(r.index)} pageSize={25} />
+            <DataTable caption="Import preview" rows={visibleRows} columns={columns} getRowId={(r) => String(r.index)} pageSize={25} loading={!checkReady && !checkError} />
           </Panel>
         </div>
       )}
@@ -529,7 +618,7 @@ export function ImportWizard() {
               Check rows <ArrowRight aria-hidden />
             </Button>
           ) : (
-            <Button onClick={() => void runImport()} disabled={!toImport || importing || contacts.loading}>
+            <Button onClick={() => void runImport()} disabled={!toImport || importing || !checkReady}>
               {importing && <LoaderCircle aria-hidden className="animate-spin" />}
               Import {pluralize(toImport, "guest")}
             </Button>

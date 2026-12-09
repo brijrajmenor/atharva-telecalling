@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { DataTable, type Column } from "@/components/app/data-table";
 import { DemoBadge } from "@/components/app/demo-badge";
 import { EmptyState } from "@/components/app/empty-state";
+import { LoadMoreNote } from "@/components/app/load-more";
 import { PageHeader } from "@/components/app/page-header";
 import { Panel } from "@/components/app/panel";
 import { Segmented } from "@/components/app/segmented";
@@ -15,7 +16,7 @@ import { useHotel } from "@/components/providers/hotel-provider";
 import { Button } from "@/components/ui/button";
 import { useMembers } from "@/hooks/use-members";
 import { useNow } from "@/hooks/use-now";
-import { useRtdbList } from "@/hooks/use-rtdb";
+import { useRtdbLatest, useRtdbList } from "@/hooks/use-rtdb";
 import { LEAD_STATUS_META } from "@/lib/domain/status";
 import { LEAD_STATUSES, LEAD_STATUS_LABELS, OPEN_LEAD_STATUSES, type Campaign, type Lead, type LeadStatus } from "@/lib/domain/types";
 import { downloadCsv, fmtDateTime, fmtRelative } from "@/lib/format";
@@ -26,6 +27,8 @@ import { NewLeadDialog } from "./new-lead-dialog";
 
 type View = "open" | "won" | "closed" | "all";
 const UNASSIGNED = "__unassigned";
+/** Leads load newest-updated first, this many at a time. */
+const PAGE = 500;
 
 const VIEW_FILTER: Record<View, (s: LeadStatus) => boolean> = {
   open: (s) => OPEN_LEAD_STATUSES.includes(s),
@@ -39,12 +42,17 @@ export function LeadsView() {
   const { hotelId, member } = useHotel();
   const { members, nameOf } = useMembers();
   const now = useNow();
-  const leads = useRtdbList<Lead>(hotelId ? `leads/${hotelId}` : null);
+  const path = hotelId ? `leads/${hotelId}` : null;
+  const latest = useRtdbLatest<Lead>(path, { orderByChild: "updatedAt", pageSize: PAGE });
   const campaigns = useRtdbList<Campaign>(hotelId ? `campaigns/${hotelId}` : null);
   const campaignName = useMemo(() => new Map(campaigns.data.map((c) => [c.id, c.name])), [campaigns.data]);
 
   const initialStatus = params.get("status");
   const [view, setView] = useState<View>(initialStatus === "booking_confirmed" ? "won" : "open");
+  // Booked leads are queried by status, so older bookings show even when they fall outside the
+  // latest updates. Only listened to while that view is open.
+  const booked = useRtdbLatest<Lead>(view === "won" ? path : null, { orderByChild: "status", equalTo: "booking_confirmed", pageSize: PAGE });
+  const leads = view === "won" ? booked : latest;
   const [query, setQuery] = useState("");
   const [statuses, setStatuses] = useState<LeadStatus[]>(() =>
     initialStatus && (LEAD_STATUSES as readonly string[]).includes(initialStatus) && initialStatus !== "booking_confirmed" ? [initialStatus as LeadStatus] : [],
@@ -143,7 +151,7 @@ export function LeadsView() {
   const filtered = !!query || statuses.length + assignees.length + sources.length > 0;
 
   return (
-    <div className="space-y-6">
+    <div className={cn("space-y-6", "stagger-enter")}>
       <PageHeader
         title="Leads"
         description="Guests who showed interest on a call, or that your team added. Bookings are confirmed here by your team, never by the AI."
@@ -168,9 +176,9 @@ export function LeadsView() {
               setStatuses([]);
             }}
             options={[
-              { value: "open", label: "Open", count: leads.data.filter((l) => VIEW_FILTER.open(l.status)).length },
-              { value: "won", label: "Booked", count: leads.data.filter((l) => VIEW_FILTER.won(l.status)).length },
-              { value: "closed", label: "Closed", count: leads.data.filter((l) => VIEW_FILTER.closed(l.status)).length },
+              { value: "open", label: "Open", count: latest.data.filter((l) => VIEW_FILTER.open(l.status)).length },
+              { value: "won", label: "Booked", count: view === "won" && !booked.loading ? booked.data.length : latest.data.filter((l) => VIEW_FILTER.won(l.status)).length },
+              { value: "closed", label: "Closed", count: latest.data.filter((l) => VIEW_FILTER.closed(l.status)).length },
               { value: "all", label: "All" },
             ]}
           />
@@ -268,6 +276,15 @@ export function LeadsView() {
               ]}
             />
           </TableToolbar>
+          {leads.capped && (
+            <LoadMoreNote
+              shown={leads.data.length}
+              noun={view === "won" ? "booked leads" : "leads"}
+              step={PAGE}
+              loading={leads.loadingMore}
+              onLoadMore={leads.loadMore}
+            />
+          )}
         </div>
         <DataTable
           caption="Leads"
@@ -278,7 +295,15 @@ export function LeadsView() {
           loading={leads.loading}
           empty={
             filtered ? (
-              <EmptyState compact title="No leads match" description="Clear the filters or try another view." />
+              <EmptyState
+                compact
+                title="No leads match"
+                description={
+                  leads.capped
+                    ? "Only the latest leads are searched. Load more above to look further back, or clear the filters."
+                    : "Clear the filters or try another view."
+                }
+              />
             ) : (
               <EmptyState
                 icon={Sparkles}

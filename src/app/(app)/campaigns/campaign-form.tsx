@@ -189,8 +189,11 @@ export function CampaignForm({ campaign }: { campaign?: Campaign }) {
 
   const isEdit = !!campaign;
   const locked = isEdit && campaign.status !== "draft";
+  // AI agent and Settings are admin-only, so only admins get links into them.
+  const admin = can("admin");
   const agents = useRtdbList<AgentConfiguration>(hotelId ? `agentConfigurations/${hotelId}` : null);
-  const contacts = useRtdbList<Contact>(hotelId ? `contacts/${hotelId}` : null);
+  // Only eligible guests can ever be called, so only they are downloaded (the field is indexed).
+  const contacts = useRtdbList<Contact>(hotelId ? `contacts/${hotelId}` : null, { orderByChild: "eligible", equalTo: true });
 
   const errors = useMemo(() => ({ ...validate(state), ...serverErrors }), [state, serverErrors]);
   const visibleError = (key: string) => {
@@ -329,9 +332,13 @@ export function CampaignForm({ campaign }: { campaign?: Campaign }) {
                   agents.data.length ? (
                     "The configuration whose Sarvam agent, version and phone number will place the calls."
                   ) : (
-                    <>
-                      No agent configurations yet. <Link className="underline underline-offset-4" href="/agents/new">Create one</Link> first.
-                    </>
+                    admin ? (
+                      <>
+                        No agent configurations yet. <Link className="underline underline-offset-4" href="/agents/new">Create one</Link> first.
+                      </>
+                    ) : (
+                      "No agent configurations yet. Ask an admin to create one."
+                    )
                   )
                 }
               >
@@ -351,7 +358,14 @@ export function CampaignForm({ campaign }: { campaign?: Campaign }) {
               {agent && !readiness.ready && (
                 <Notice tone="warning">
                   This configuration is missing {readiness.missing.join(", ")}. You can save the draft, but it can&apos;t launch until
-                  those are added on the <Link className="underline underline-offset-4" href={`/agents/${agent.id}`}>agent page</Link>.
+                  {admin ? (
+                    <>
+                      {" "}
+                      those are added on the <Link className="underline underline-offset-4" href={`/agents/${agent.id}`}>agent page</Link>.
+                    </>
+                  ) : (
+                    " an admin adds them."
+                  )}
                 </Notice>
               )}
             </div>
@@ -416,19 +430,20 @@ export function CampaignForm({ campaign }: { campaign?: Campaign }) {
             <div className="space-y-4">
               <Panel title="Who will be called">
                 <p className="font-heading text-3xl tabular-nums">{fmtNumber(audience.included.length)}</p>
-                <p className="text-sm text-muted-foreground">
-                  eligible {audience.included.length === 1 ? "guest" : "guests"} right now
-                  {audience.excluded > 0 && `, ${fmtNumber(audience.excluded)} excluded for consent, NDNC or opt-out`}.
-                </p>
+                <p className="text-sm text-muted-foreground">eligible {audience.included.length === 1 ? "guest" : "guests"} right now.</p>
                 <p className="mt-3 text-xs text-muted-foreground">Eligibility is checked again when the campaign launches.</p>
               </Panel>
               {!canLaunchCampaigns && (
                 <Notice tone="info">
                   Calling isn&apos;t enabled for this deployment yet, so this campaign will stay a draft until the{" "}
-                  <Link className="underline underline-offset-4" href="/settings/compliance">
-                    launch checklist
-                  </Link>{" "}
-                  is complete.
+                  {admin ? (
+                    <Link className="underline underline-offset-4" href="/settings/compliance">
+                      launch checklist
+                    </Link>
+                  ) : (
+                    "launch checklist"
+                  )}{" "}
+                  is complete.{!admin && " Ask an admin to finish it."}
                 </Notice>
               )}
             </div>
@@ -484,7 +499,8 @@ function AudienceStep({
   locked: boolean;
   contacts: Contact[];
   loading: boolean;
-  audience: { included: Contact[]; excluded: number };
+  /** `contacts` holds eligible guests only, so the excluded count from selectContacts is always 0 here. */
+  audience: { included: Contact[] };
   error?: string;
 }) {
   const [query, setQuery] = useState("");
@@ -582,7 +598,8 @@ function AudienceStep({
           <Panel
             flush
             title="Choose guests"
-            description={`${fmtNumber(state.contactIds.size)} of ${fmtNumber(eligible.length)} eligible guests selected`}
+            // Count selected guests that are still eligible: anyone who opted out since is not loaded.
+            description={`${fmtNumber(audience.included.length)} of ${fmtNumber(eligible.length)} eligible guests selected`}
             actions={<TableSearch value={query} onChange={setQuery} placeholder="Search guests" label="Search eligible guests" />}
           >
             <DataTable
@@ -628,15 +645,7 @@ function AudienceStep({
               <p className="font-heading text-3xl tabular-nums" aria-live="polite">
                 {fmtNumber(audience.included.length)}
               </p>
-              <p className="text-sm text-muted-foreground">
-                {audience.included.length === 1 ? "guest" : "guests"} will be called
-                {audience.excluded > 0 && (
-                  <>
-                    ; <span className="text-foreground">{fmtNumber(audience.excluded)}</span> left out for consent, NDNC or opt-out
-                  </>
-                )}
-                .
-              </p>
+              <p className="text-sm text-muted-foreground">{audience.included.length === 1 ? "guest" : "guests"} will be called.</p>
               {audience.included.length === 0 && (
                 <p className="mt-3 text-xs text-warning-ink">
                   No one matches yet. You can still save the draft, but it can&apos;t launch empty.

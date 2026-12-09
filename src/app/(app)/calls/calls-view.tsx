@@ -16,6 +16,7 @@ import { useHotel } from "@/components/providers/hotel-provider";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 import { useRtdbList } from "@/hooks/use-rtdb";
 import { CALL_STATUS_META, OUTCOME_META } from "@/lib/domain/status";
 import {
@@ -28,10 +29,13 @@ import {
   type CallStatus,
   type Campaign,
 } from "@/lib/domain/types";
-import { downloadCsv, fmtDateTime, fmtDuration, fmtRelative } from "@/lib/format";
+import { downloadCsv, fmtDateTime, fmtDuration, fmtNumber, fmtRelative } from "@/lib/format";
 import { rangeStart } from "@/lib/metrics";
 
 type Range = "7" | "30" | "90" | "all";
+
+/** "All" loads at most this many of the newest calls, so a long history stays quick to open. */
+const ALL_LIMIT = 1000;
 
 function pick<T extends string>(value: string | null, allowed: readonly T[]): T[] {
   return value && (allowed as readonly string[]).includes(value) ? [value as T] : [];
@@ -39,13 +43,17 @@ function pick<T extends string>(value: string | null, allowed: readonly T[]): T[
 
 export function CallsView() {
   const params = useSearchParams();
-  const { hotelId } = useHotel();
+  const { hotelId, can } = useHotel();
+  // Talk time is for admins; everyone else sees call counts only.
+  const isAdmin = can("admin");
   const [range, setRange] = useState<Range>("30");
   const [since, setSince] = useState(() => rangeStart(30, Date.now()));
   const calls = useRtdbList<CallRecord>(hotelId ? `calls/${hotelId}` : null, {
     orderByChild: "initiatedAt",
     startAt: range === "all" ? undefined : since,
+    limitToLast: range === "all" ? ALL_LIMIT : undefined,
   });
+  const limitReached = range === "all" && !calls.loading && calls.data.length >= ALL_LIMIT;
   const campaigns = useRtdbList<Campaign>(hotelId ? `campaigns/${hotelId}` : null);
 
   const [query, setQuery] = useState("");
@@ -93,7 +101,7 @@ export function CallsView() {
             {c.demo && <DemoBadge />}
           </span>
           <span className="truncate text-xs text-muted-foreground">
-            {c.campaignId ? (campaignName.get(c.campaignId) ?? "Campaign") : c.source === "test" ? "Placed from the agent page" : ""}
+            {c.campaignId ? (campaignName.get(c.campaignId) ?? "Campaign") : c.source === "test" && isAdmin ? "Placed from the agent page" : ""}
           </span>
         </span>
       ),
@@ -106,7 +114,9 @@ export function CallsView() {
       sortValue: (c) => (c.status === "connected" ? c.outcome : undefined),
       cell: (c) => (c.status === "connected" ? <StatusBadge meta={OUTCOME_META[c.outcome]} /> : <span className="text-muted-foreground">—</span>),
     },
-    { id: "talk", header: "Talk time", align: "right", hideBelow: "md", sortValue: (c) => c.durationSec, cell: (c) => fmtDuration(c.durationSec) },
+    ...(isAdmin
+      ? [{ id: "talk", header: "Talk time", align: "right", hideBelow: "md", sortValue: (c) => c.durationSec, cell: (c) => fmtDuration(c.durationSec) } satisfies Column<CallRecord>]
+      : []),
     {
       id: "lead",
       header: "Lead",
@@ -136,7 +146,7 @@ export function CallsView() {
   const filtered = !!query || statuses.length + outcomes.length + campaignIds.length > 0;
 
   return (
-    <div className="space-y-6">
+    <div className={cn("space-y-6", "stagger-enter")}>
       <PageHeader
         title="Call history"
         description="Every call Sarvam has reported, with its outcome and transcript. Results arrive when each call ends."
@@ -187,14 +197,31 @@ export function CallsView() {
                   onClick={() =>
                     downloadCsv(
                       `calls-${new Date().toISOString().slice(0, 10)}.csv`,
-                      ["guest", "phone", "campaign", "call_status", "outcome", "talk_seconds", "language", "started", "check_in", "check_out", "adults", "children", "rooms", "budget", "callback_time", "comments"],
+                      [
+                        "guest",
+                        "phone",
+                        "campaign",
+                        "call_status",
+                        "outcome",
+                        ...(isAdmin ? ["talk_seconds"] : []),
+                        "language",
+                        "started",
+                        "check_in",
+                        "check_out",
+                        "adults",
+                        "children",
+                        "rooms",
+                        "budget",
+                        "callback_time",
+                        "comments",
+                      ],
                       rows.map((c) => [
                         c.contactName,
                         c.phoneMasked,
                         c.campaignId ? campaignName.get(c.campaignId) : c.source,
                         CALL_STATUS_LABELS[c.status],
                         c.status === "connected" ? CALL_OUTCOME_LABELS[c.outcome] : "",
-                        c.durationSec,
+                        ...(isAdmin ? [c.durationSec] : []),
                         c.language,
                         fmtDateTime(c.startedAt ?? c.initiatedAt),
                         c.extracted?.checkInDate,
@@ -237,6 +264,11 @@ export function CallsView() {
             )}
           </TableToolbar>
         </div>
+        {limitReached && (
+          <p className="border-b px-4 py-2 text-xs text-muted-foreground sm:px-5" role="status">
+            Showing the latest {fmtNumber(ALL_LIMIT)} calls.
+          </p>
+        )}
         <DataTable
           caption="Call history"
           rows={rows}
@@ -248,7 +280,11 @@ export function CallsView() {
             filtered ? (
               <EmptyState compact title="No calls match" description="Try a wider time range or clear the filters." />
             ) : (
-              <EmptyState icon={History} title="No calls in this period" description="Calls appear here once a campaign is running or you place a test call." />
+              <EmptyState
+                icon={History}
+                title="No calls in this period"
+                description={isAdmin ? "Calls appear here once a campaign is running or you place a test call." : "Calls appear here once a campaign is running."}
+              />
             )
           }
         />

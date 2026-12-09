@@ -13,6 +13,8 @@ export function Panel({
   bodyClassName,
   id,
   flush,
+  variant = "default",
+  style,
 }: {
   title?: React.ReactNode;
   description?: React.ReactNode;
@@ -23,10 +25,25 @@ export function Panel({
   id?: string;
   /** Body without padding (tables, lists that run edge to edge). */
   flush?: boolean;
+  /** Panel visual variant. */
+  variant?: "default" | "elevated" | "subtle" | "gradient";
+  style?: React.CSSProperties;
 }) {
   const headingId = id ? `${id}-title` : undefined;
+
+  const variantClasses = {
+    default: "rounded-lg border bg-card text-card-foreground shadow-[var(--panel-shadow)]",
+    elevated: "rounded-lg border bg-card text-card-foreground shadow-[var(--panel-shadow-hover)] hover:shadow-xl transition-shadow duration-300",
+    subtle: "rounded-lg border-[var(--panel-border)] bg-transparent text-card-foreground",
+    gradient: "rounded-lg bg-gradient-to-br from-card via-card to-[color-mix(in_oklch,var(--muted)_30%,var(--card))] border-[var(--panel-border)] text-card-foreground",
+  };
+
   return (
-    <section aria-labelledby={title ? headingId : undefined} className={cn("rounded-lg border bg-card text-card-foreground", className)}>
+    <section
+      aria-labelledby={title ? headingId : undefined}
+      className={cn(variantClasses[variant], className)}
+      style={style}
+    >
       {(title || actions) && (
         <div className="flex flex-wrap items-start justify-between gap-3 border-b px-4 py-3 sm:px-5">
           <div className="min-w-0 space-y-0.5">

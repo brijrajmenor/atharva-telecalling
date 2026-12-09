@@ -76,11 +76,42 @@
   --duration-fast: 150ms;
   --duration-base: 220ms;
 
+  /* Elevation shadows — layered depth system */
+  --shadow-xs: 0 0 0 1px var(--border);
+  --shadow-sm: 0 1px 2px 0 color-mix(in oklch, var(--foreground) 6%, transparent);
+  --shadow-md: 0 4px 6px -1px color-mix(in oklch, var(--foreground) 8%, transparent), 0 2px 4px -2px color-mix(in oklch, var(--foreground) 6%, transparent);
+  --shadow-lg: 0 10px 15px -3px color-mix(in oklch, var(--foreground) 8%, transparent), 0 4px 6px -4px color-mix(in oklch, var(--foreground) 6%, transparent);
+  --shadow-xl: 0 20px 25px -5px color-mix(in oklch, var(--foreground) 10%, transparent), 0 8px 10px -6px color-mix(in oklch, var(--foreground) 8%, transparent);
+  --shadow-2xl: 0 25px 50px -12px color-mix(in oklch, var(--foreground) 12%, transparent);
+
   /* Type scale */
   --text-display: 1.75rem;
   --text-display--line-height: 1.15;
   --text-figure: 2rem;
   --text-figure--line-height: 1.05;
+
+  /* Gradient token system — use for decorative backgrounds, hover states, not text */
+  --gradient-primary: linear-gradient(135deg, color-mix(in oklch, var(--primary) 100%, transparent), color-mix(in oklch, var(--primary) 60%, transparent));
+  --gradient-brass: linear-gradient(135deg, color-mix(in oklch, var(--brass) 100%, transparent), color-mix(in oklch, var(--brass) 60%, transparent));
+  --gradient-success: linear-gradient(135deg, color-mix(in oklch, var(--success) 100%, transparent), color-mix(in oklch, var(--success) 60%, transparent));
+  --gradient-warning: linear-gradient(135deg, color-mix(in oklch, var(--warning) 100%, transparent), color-mix(in oklch, var(--warning) 60%, transparent));
+  --gradient-info: linear-gradient(135deg, color-mix(in oklch, var(--info) 100%, transparent), color-mix(in oklch, var(--info) 60%, transparent));
+  --gradient-subtle: linear-gradient(180deg, var(--background), color-mix(in oklch, var(--muted) 50%, var(--background)));
+  --gradient-card: linear-gradient(180deg, var(--card), color-mix(in oklch, var(--muted) 20%, var(--card)));
+  --gradient-hero: linear-gradient(135deg, var(--background) 0%, color-mix(in oklch, var(--primary) 8%, var(--background)) 50%, var(--background) 100%);
+  --gradient-mesh: radial-gradient(ellipse 80% 50% at 50% -20%, color-mix(in oklch, var(--primary) 15%, transparent) 0%, transparent 50%),
+    radial-gradient(ellipse 60% 40% at 100% 100%, color-mix(in oklch, var(--brass) 12%, transparent) 0%, transparent 40%);
+
+  /* Icon weight tokens — ensures consistent visual weight across icon sizes */
+  --icon-weight-thin: 1.5;
+  --icon-weight-normal: 2;
+  --icon-weight-bold: 2.5;
+
+  /* Panel variants */
+  --panel-border: var(--border);
+  --panel-shadow: var(--shadow-sm);
+  --panel-shadow-hover: var(--shadow-md);
+  --panel-radius: var(--radius-lg);
 }
 
 :root {
@@ -185,6 +216,18 @@
   --sidebar-accent-foreground: oklch(0.95 0.01 100);
   --sidebar-border: oklch(1 0 0 / 8%);
   --sidebar-ring: oklch(0.6 0.07 165);
+
+  /* Gradient tokens — dark mode */
+  --gradient-primary: linear-gradient(135deg, color-mix(in oklch, var(--primary) 100%, transparent), color-mix(in oklch, var(--primary) 60%, transparent));
+  --gradient-brass: linear-gradient(135deg, color-mix(in oklch, var(--brass) 100%, transparent), color-mix(in oklch, var(--brass) 60%, transparent));
+  --gradient-success: linear-gradient(135deg, color-mix(in oklch, var(--success) 100%, transparent), color-mix(in oklch, var(--success) 60%, transparent));
+  --gradient-warning: linear-gradient(135deg, color-mix(in oklch, var(--warning) 100%, transparent), color-mix(in oklch, var(--warning) 60%, transparent));
+  --gradient-info: linear-gradient(135deg, color-mix(in oklch, var(--info) 100%, transparent), color-mix(in oklch, var(--info) 60%, transparent));
+  --gradient-subtle: linear-gradient(180deg, var(--background), color-mix(in oklch, var(--muted) 30%, var(--background)));
+  --gradient-card: linear-gradient(180deg, var(--card), color-mix(in oklch, var(--muted) 15%, var(--card)));
+  --gradient-hero: linear-gradient(135deg, var(--background) 0%, color-mix(in oklch, var(--primary) 6%, var(--background)) 50%, var(--background) 100%);
+  --gradient-mesh: radial-gradient(ellipse 80% 50% at 50% -20%, color-mix(in oklch, var(--primary) 10%, transparent) 0%, transparent 50%),
+    radial-gradient(ellipse 60% 40% at 100% 100%, color-mix(in oklch, var(--brass) 8%, transparent) 0%, transparent 40%);
 }
 
 /*
@@ -268,6 +311,143 @@
   .text-balance {
     text-wrap: balance;
   }
+
+  /* Staggered entrance animations — respects prefers-reduced-motion */
+  .stagger-enter > * {
+    opacity: 0;
+    transform: translateY(8px);
+    animation: stagger-in var(--duration-base) var(--ease-out-soft) forwards;
+  }
+  .stagger-enter > *:nth-child(1) { animation-delay: 0ms; }
+  .stagger-enter > *:nth-child(2) { animation-delay: 30ms; }
+  .stagger-enter > *:nth-child(3) { animation-delay: 60ms; }
+  .stagger-enter > *:nth-child(4) { animation-delay: 90ms; }
+  .stagger-enter > *:nth-child(5) { animation-delay: 120ms; }
+  .stagger-enter > *:nth-child(6) { animation-delay: 150ms; }
+  .stagger-enter > *:nth-child(7) { animation-delay: 180ms; }
+  .stagger-enter > *:nth-child(8) { animation-delay: 210ms; }
+  .stagger-enter > *:nth-child(9) { animation-delay: 240ms; }
+  .stagger-enter > *:nth-child(10) { animation-delay: 270ms; }
+  .stagger-enter > *:nth-child(11) { animation-delay: 300ms; }
+  .stagger-enter > *:nth-child(12) { animation-delay: 330ms; }
+
+  @keyframes stagger-in {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  /* Icon pop animation for interactive elements */
+  @keyframes icon-pop {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.15); }
+    100% { transform: scale(1); }
+  }
+  .icon-pop:hover svg,
+  .icon-pop:focus-visible svg {
+    animation: icon-pop 0.3s var(--ease-out-soft);
+  }
+
+  /* Pulse animation for status indicators */
+  @keyframes status-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+  .status-pulse {
+    animation: status-pulse 2s ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .status-pulse { animation: none; }
+  }
+}
+
+/* Sonner toast — dark mode polish */
+.dark {
+  --normal-bg: var(--card);
+  --normal-text: var(--card-foreground);
+  --normal-border: var(--border);
+  --success-bg: color-mix(in oklch, var(--success) 18%, var(--card));
+  --success-text: var(--success-ink);
+  --success-border: color-mix(in oklch, var(--success) 35%, var(--border));
+  --error-bg: color-mix(in oklch, var(--destructive) 18%, var(--card));
+  --error-text: var(--destructive-ink);
+  --error-border: color-mix(in oklch, var(--destructive) 35%, var(--border));
+  --warning-bg: color-mix(in oklch, var(--warning) 18%, var(--card));
+  --warning-text: var(--warning-ink);
+  --warning-border: color-mix(in oklch, var(--warning) 35%, var(--border));
+  --info-bg: color-mix(in oklch, var(--info) 18%, var(--card));
+  --info-text: var(--info-ink);
+  --info-border: color-mix(in oklch, var(--info) 35%, var(--border));
+  --loading-bg: color-mix(in oklch, var(--primary) 18%, var(--card));
+  --loading-text: var(--primary-foreground);
+  --loading-border: color-mix(in oklch, var(--primary) 35%, var(--border));
+}
+
+:root {
+  --normal-bg: var(--popover);
+  --normal-text: var(--popover-foreground);
+  --normal-border: var(--border);
+  --success-bg: color-mix(in oklch, var(--success) 12%, var(--popover));
+  --success-text: var(--success-ink);
+  --success-border: color-mix(in oklch, var(--success) 25%, var(--border));
+  --error-bg: color-mix(in oklch, var(--destructive) 12%, var(--popover));
+  --error-text: var(--destructive-ink);
+  --error-border: color-mix(in oklch, var(--destructive) 25%, var(--border));
+  --warning-bg: color-mix(in oklch, var(--warning) 12%, var(--popover));
+  --warning-text: var(--warning-ink);
+  --warning-border: color-mix(in oklch, var(--warning) 25%, var(--border));
+  --info-bg: color-mix(in oklch, var(--info) 12%, var(--popover));
+  --info-text: var(--info-ink);
+  --info-border: color-mix(in oklch, var(--info) 25%, var(--border));
+  --loading-bg: color-mix(in oklch, var(--primary) 12%, var(--popover));
+  --loading-text: var(--primary-foreground);
+  --loading-border: color-mix(in oklch, var(--primary) 25%, var(--border));
+}
+
+/* Input — dark mode polish: stronger contrast, visible placeholder */
+.dark input,
+.dark textarea,
+.dark select {
+  background-color: var(--input);
+  border-color: var(--control);
+  color: var(--foreground);
+}
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: var(--muted-foreground);
+  opacity: 0.7;
+}
+.dark input:focus-visible,
+.dark textarea:focus-visible,
+.dark select:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+/* Scrollbar — consistent across light/dark */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--chatcn-scrollbar) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--chatcn-scrollbar);
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--chatcn-scrollbar-hover);
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

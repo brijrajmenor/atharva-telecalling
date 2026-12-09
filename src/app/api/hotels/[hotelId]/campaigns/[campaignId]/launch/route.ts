@@ -8,7 +8,7 @@ import { ok } from "@/lib/server/http";
  * `launch/batch` until the response says `done`, so no single request runs long
  * (Netlify stops synchronous functions after 60 seconds).
  */
-export const POST = hotelRoute<{ hotelId: string; campaignId: string }>(MANAGERS, async (_request, ctx, params) => {
+export const POST = hotelRoute<{ hotelId: string; campaignId: string }>(MANAGERS, { sensitive: true }, async (_request, ctx, params) => {
   const result = await prepareLaunch(ctx.hotelId, assertKey(params.campaignId, "campaign"), ctx.user.uid);
   return ok(result);
 });

@@ -26,7 +26,9 @@ const STALE_DIALING_MS = 15 * 60_000;
  * that are dialing, and results as they arrive. It refreshes on its own through the database.
  */
 export function LiveView() {
-  const { hotelId } = useHotel();
+  const { hotelId, can } = useHotel();
+  // Talk time is for admins; everyone else sees call counts only.
+  const isAdmin = can("admin");
   const now = useNow(15_000);
   // Lazy initial state runs once on mount, so the query window stays stable across renders.
   const [since] = useState(() => Date.now() - 24 * 60 * 60_000);
@@ -152,7 +154,7 @@ export function LiveView() {
                   <span className="min-w-0 flex-1 truncate text-sm font-medium">{c.contactName ?? c.phoneMasked}</span>
                   <StatusBadge meta={CALL_STATUS_META[c.status]} />
                   {c.status === "connected" && <StatusBadge meta={OUTCOME_META[c.outcome]} />}
-                  <span className="w-14 text-right text-xs text-muted-foreground tabular-nums">{fmtDuration(c.durationSec)}</span>
+                  {isAdmin && <span className="w-14 text-right text-xs text-muted-foreground tabular-nums">{fmtDuration(c.durationSec)}</span>}
                 </Link>
               </li>
             ))}

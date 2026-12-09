@@ -3,29 +3,36 @@ import { testCallSchema } from "@/lib/domain/schemas";
 import type { AgentConfiguration, CallRecord } from "@/lib/domain/types";
 import { checkAgentReadiness, placeInstantOutbound } from "@/lib/integrations/sarvam";
 import { maskPhone, phoneKey } from "@/lib/phone";
-import { hotelRoute, MANAGERS } from "@/lib/server/auth";
+import { ADMINS, hotelRoute } from "@/lib/server/auth";
 import { assertCanDial } from "@/lib/server/campaigns";
 import { clean, newKey } from "@/lib/server/contacts";
 import { getAppBaseUrl } from "@/lib/server/env";
 import { adminDb } from "@/lib/server/firebase-admin";
 import { HttpError, ok, parseJson } from "@/lib/server/http";
 import { logger } from "@/lib/server/logger";
+import { settledValue } from "@/lib/server/settled";
 import { hashToken } from "@/lib/server/webhook-processor";
 
 /**
  * Places a single test call through Sarvam's Instant Outbound API, typically to a staff
  * member's own phone, to hear the agent end to end before launching a campaign.
+ * Admin-only, like the rest of AI agent setup.
  */
-export const POST = hotelRoute<{ hotelId: string }>(MANAGERS, async (request, ctx) => {
+export const POST = hotelRoute<{ hotelId: string }>(ADMINS, { sensitive: true }, async (request, ctx) => {
   const input = await parseJson(request, testCallSchema);
   await assertCanDial(ctx.hotelId, { forCampaign: false });
   const db = adminDb();
 
-  if ((await db.ref(`suppressionList/${ctx.hotelId}/${phoneKey(input.phone)}`).get()).exists()) {
+  // Both reads run together; the checks below keep their order (suppression first).
+  const [suppressionRead, agentRead] = await Promise.allSettled([
+    db.ref(`suppressionList/${ctx.hotelId}/${phoneKey(input.phone)}`).get(),
+    (async () => db.ref(`agentConfigurations/${ctx.hotelId}/${input.agentConfigId}`).get())(),
+  ]);
+  if (settledValue(suppressionRead).exists()) {
     throw new HttpError(422, "This number is on the suppression list and cannot be called.");
   }
 
-  const agent = (await db.ref(`agentConfigurations/${ctx.hotelId}/${input.agentConfigId}`).get()).val() as AgentConfiguration | null;
+  const agent = settledValue(agentRead).val() as AgentConfiguration | null;
   const readiness = checkAgentReadiness(agent);
   if (!readiness.ready) throw new HttpError(422, `The agent configuration is missing: ${readiness.missing.join(", ")}.`);
   const fromNumber = input.agentPhoneNumber ?? agent!.sarvam.agentPhoneNumbers![0];

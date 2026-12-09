@@ -1,13 +1,13 @@
 import { agentConfigSchema } from "@/lib/domain/schemas";
 import type { AgentConfiguration, Campaign } from "@/lib/domain/types";
-import { assertKey, hotelRoute, MANAGERS } from "@/lib/server/auth";
+import { ADMINS, assertKey, hotelRoute } from "@/lib/server/auth";
 import { clean } from "@/lib/server/contacts";
 import { adminDb } from "@/lib/server/firebase-admin";
 import { HttpError, ok, parseJson } from "@/lib/server/http";
 
 type Params = { hotelId: string; configId: string };
 
-export const PUT = hotelRoute<Params>(MANAGERS, async (request, ctx, params) => {
+export const PUT = hotelRoute<Params>(ADMINS, async (request, ctx, params) => {
   const configId = assertKey(params.configId, "configuration");
   const ref = adminDb().ref(`agentConfigurations/${ctx.hotelId}/${configId}`);
   const existing = (await ref.get()).val() as AgentConfiguration | null;
@@ -29,7 +29,7 @@ export const PUT = hotelRoute<Params>(MANAGERS, async (request, ctx, params) => 
 });
 
 /** Marks that an admin confirmed the Sarvam agent was updated to match this configuration. */
-export const PATCH = hotelRoute<Params>(MANAGERS, async (_request, ctx, params) => {
+export const PATCH = hotelRoute<Params>(ADMINS, async (_request, ctx, params) => {
   const configId = assertKey(params.configId, "configuration");
   const ref = adminDb().ref(`agentConfigurations/${ctx.hotelId}/${configId}`);
   if (!(await ref.get()).exists()) throw new HttpError(404, "Agent configuration not found.");
@@ -37,7 +37,7 @@ export const PATCH = hotelRoute<Params>(MANAGERS, async (_request, ctx, params) 
   return ok({ synced: true });
 });
 
-export const DELETE = hotelRoute<Params>(MANAGERS, async (_request, ctx, params) => {
+export const DELETE = hotelRoute<Params>(ADMINS, async (_request, ctx, params) => {
   const configId = assertKey(params.configId, "configuration");
   const campaigns = ((await adminDb().ref(`campaigns/${ctx.hotelId}`).get()).val() ?? {}) as Record<string, Campaign>;
   const inUse = Object.values(campaigns).filter(

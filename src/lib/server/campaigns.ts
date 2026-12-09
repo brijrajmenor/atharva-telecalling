@@ -33,6 +33,7 @@ import { adminDb, increment } from "./firebase-admin";
 import { HttpError } from "./http";
 import { logger } from "./logger";
 import { clean, newKey } from "./contacts";
+import { settledValue } from "./settled";
 
 const TERMINAL: CampaignStatus[] = ["completed", "stopped", "failed"];
 type CampaignInputParsed = z.output<typeof campaignInputSchema>;
@@ -190,6 +191,10 @@ export async function prepareLaunch(hotelId: string, campaignId: string, actorUi
   const ref = db.ref(`campaigns/${hotelId}/${campaignId}`);
   let sarvamCampaignId: string | undefined;
   try {
+    // The contact list does not depend on the campaign, so read it alongside the campaign and
+    // agent. It is awaited only after their checks pass, so errors keep their original order.
+    const contactsRead = db.ref(`contacts/${hotelId}`).get();
+    void contactsRead.catch(() => undefined);
     const campaign = (await ref.get()).val() as Campaign;
     const agent = (await db.ref(`agentConfigurations/${hotelId}/${campaign.agentConfigId}`).get()).val() as AgentConfiguration | null;
     const readiness = checkAgentReadiness(agent);
@@ -200,7 +205,7 @@ export async function prepareLaunch(hotelId: string, campaignId: string, actorUi
       throw new HttpError(422, "The campaign end time has passed or is too close. Edit the schedule first.");
     }
 
-    const contacts = Object.values(((await db.ref(`contacts/${hotelId}`).get()).val() ?? {}) as Record<string, Contact>);
+    const contacts = Object.values(((await contactsRead).val() ?? {}) as Record<string, Contact>);
     const { included, excluded } = selectContacts(campaign, contacts);
     if (!included.length) {
       throw new HttpError(
@@ -294,11 +299,16 @@ async function failLaunch(hotelId: string, campaignId: string, actorUid: string,
  */
 export async function uploadLaunchBatch(hotelId: string, campaignId: string, actorUid: string): Promise<LaunchProgressResult> {
   const db = adminDb();
-  const campaign = await loadCampaign(hotelId, campaignId);
+  // Both checks read the database, so run them together; errors keep their original order.
+  const [campaignRead, dialCheck] = await Promise.allSettled([
+    loadCampaign(hotelId, campaignId),
+    assertCanDial(hotelId, { forCampaign: true }),
+  ]);
+  const campaign = settledValue(campaignRead);
   if (campaign.status !== "launching" || !campaign.launch) {
     throw new HttpError(409, "This campaign has no contact upload in progress.");
   }
-  await assertCanDial(hotelId, { forCampaign: true });
+  settledValue(dialCheck);
 
   const jobRef = db.ref(`campaignLaunchJobs/${hotelId}/${campaignId}`);
   const token = newKey();
@@ -319,6 +329,11 @@ export async function uploadLaunchBatch(hotelId: string, campaignId: string, act
   const prefix = `campaigns/${hotelId}/${campaignId}`;
   try {
     const ids = job.contactIds.slice(batch * job.batchSize, (batch + 1) * job.batchSize);
+    // The agent is only needed if someone is still eligible, but reading it alongside the
+    // contact checks saves a round trip in the usual case. A failed read surfaces only if used.
+    const agentRead = (async () =>
+      (await db.ref(`agentConfigurations/${hotelId}/${campaign.agentConfigId}`).get()).val() as AgentConfiguration)();
+    void agentRead.catch(() => undefined);
     const contacts = (await Promise.all(ids.map((id) => db.ref(`contacts/${hotelId}/${id}`).get()))).map(
       (s) => s.val() as Contact | null,
     );
@@ -330,7 +345,7 @@ export async function uploadLaunchBatch(hotelId: string, campaignId: string, act
     let accepted = 0;
     const updates: Record<string, unknown> = {};
     if (eligibleNow.length) {
-      const agent = (await db.ref(`agentConfigurations/${hotelId}/${campaign.agentConfigId}`).get()).val() as AgentConfiguration;
+      const agent = await agentRead;
       const name = cohortNameFor(campaign.name, batch, job.totalBatches);
       let cohort = job.sent?.[String(batch)] ? await findCohortByName(job.sarvamCampaignId, name) : null;
       if (!cohort) {

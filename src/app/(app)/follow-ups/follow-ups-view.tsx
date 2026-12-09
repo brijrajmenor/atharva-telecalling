@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { CalendarCheck2, CalendarClock, Check, LoaderCircle, RotateCcw, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/app/empty-state";
 import { PageHeader } from "@/components/app/page-header";
@@ -12,13 +12,14 @@ import { StatusBadge } from "@/components/app/status-badge";
 import { useHotel } from "@/components/providers/hotel-provider";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useMembers } from "@/hooks/use-members";
 import { useNow } from "@/hooks/use-now";
-import { useRtdbList } from "@/hooks/use-rtdb";
+import { useRtdbList, useRtdbValue } from "@/hooks/use-rtdb";
 import { api, errorMessage } from "@/lib/api-client";
 import { LEAD_STATUS_META } from "@/lib/domain/status";
-import type { FollowUp, Lead } from "@/lib/domain/types";
+import type { FollowUp, LeadStatus } from "@/lib/domain/types";
 import { fmtDateTime, fmtRelative, fmtTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -35,8 +36,6 @@ export function FollowUpsView() {
   const { nameOf } = useMembers();
   const now = useNow(30_000);
   const followUps = useRtdbList<FollowUp>(hotelId ? `followUps/${hotelId}` : null);
-  const leads = useRtdbList<Lead>(hotelId ? `leads/${hotelId}` : null);
-  const leadById = useMemo(() => new Map(leads.data.map((l) => [l.id, l])), [leads.data]);
   const [view, setView] = useState<View>("due");
   const [mineOnly, setMineOnly] = useState(() => !can("manager"));
 
@@ -55,7 +54,7 @@ export function FollowUpsView() {
   const dueCount = groups.overdue.length + groups.today.length;
 
   return (
-    <div className="space-y-6">
+    <div className={cn("space-y-6", "stagger-enter")}>
       <PageHeader
         title="Follow-ups"
         description="Callbacks and next steps your team scheduled on leads. Schedule one from any lead."
@@ -82,11 +81,11 @@ export function FollowUpsView() {
 
       {view === "due" && (
         <>
-          {groups.overdue.length > 0 && <Group title="Overdue" tone="warning" items={groups.overdue} leadById={leadById} nameOf={nameOf} now={now} />}
+          {groups.overdue.length > 0 && <Group title="Overdue" tone="warning" items={groups.overdue} nameOf={nameOf} now={now} />}
           <Group
             title="Later today"
             items={groups.today}
-            leadById={leadById}
+           
             nameOf={nameOf}
             now={now}
             timeOnly
@@ -105,10 +104,10 @@ export function FollowUpsView() {
         </>
       )}
       {view === "upcoming" && (
-        <Group title="Upcoming" items={groups.upcoming} leadById={leadById} nameOf={nameOf} now={now} empty={<EmptyState compact title="Nothing scheduled after today" />} />
+        <Group title="Upcoming" items={groups.upcoming} nameOf={nameOf} now={now} empty={<EmptyState compact title="Nothing scheduled after today" />} />
       )}
       {view === "closed" && (
-        <Group title="Done and cancelled" description="The latest 100." items={groups.closed} leadById={leadById} nameOf={nameOf} now={now} empty={<EmptyState compact title="Nothing completed yet" />} />
+        <Group title="Done and cancelled" description="The latest 100." items={groups.closed} nameOf={nameOf} now={now} empty={<EmptyState compact title="Nothing completed yet" />} />
       )}
     </div>
   );
@@ -119,7 +118,6 @@ function Group({
   description,
   tone,
   items,
-  leadById,
   nameOf,
   now,
   timeOnly,
@@ -129,7 +127,6 @@ function Group({
   description?: string;
   tone?: "warning";
   items: FollowUp[];
-  leadById: Map<string, Lead>;
   nameOf: (uid?: string) => string | undefined;
   now: number;
   timeOnly?: boolean;
@@ -165,74 +162,116 @@ function Group({
         empty
       ) : (
         <ul className="divide-y">
-          {items.map((f) => {
-            const lead = leadById.get(f.leadId);
-            const overdue = f.status === "open" && f.dueAt < now;
-            return (
-              <li key={f.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:flex-nowrap sm:px-5">
-                <div className="w-full shrink-0 sm:w-36">
-                  <p className={cn("text-sm font-medium tabular-nums", overdue && "text-warning-ink")} title={fmtDateTime(f.dueAt)}>
-                    {timeOnly ? fmtTime(f.dueAt) : fmtDateTime(f.dueAt)}
-                  </p>
-                  {overdue && <p className="text-xs text-warning-ink">{fmtRelative(f.dueAt)}</p>}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2">
-                    {lead ? (
-                      <Link href={`/leads/${lead.id}`} className="font-medium underline-offset-4 hover:underline">
-                        {lead.customerName}
-                      </Link>
-                    ) : (
-                      <span className="text-muted-foreground">Removed lead</span>
-                    )}
-                    {lead && <StatusBadge meta={LEAD_STATUS_META[lead.status]} />}
-                  </p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {nameOf(f.assignedTo) ?? "Anyone"}
-                    {f.note ? ` · ${f.note}` : ""}
-                  </p>
-                </div>
-                <div className="flex shrink-0 gap-1">
-                  {f.status === "open" ? (
-                    <>
-                      <Button variant="outline" size="sm" disabled={busy === f.id} onClick={() => void update(f, "done")}>
-                        {busy === f.id ? <LoaderCircle aria-hidden className="animate-spin" /> : <Check aria-hidden />}
-                        Done
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8 text-muted-foreground"
-                        aria-label={`Cancel follow-up${lead ? ` with ${lead.customerName}` : ""}`}
-                        title="Cancel"
-                        disabled={busy === f.id}
-                        onClick={() => void update(f, "cancelled")}
-                      >
-                        <X aria-hidden />
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <span className="self-center text-xs text-muted-foreground">{f.status === "done" ? "Done" : "Cancelled"}</span>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8 text-muted-foreground"
-                        aria-label="Reopen follow-up"
-                        title="Reopen"
-                        disabled={busy === f.id}
-                        onClick={() => void update(f, "open")}
-                      >
-                        <RotateCcw aria-hidden />
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </li>
-            );
-          })}
+          {items.map((f) => (
+            <FollowUpRow key={f.id} followUp={f} nameOf={nameOf} now={now} timeOnly={timeOnly} busy={busy === f.id} onUpdate={update} />
+          ))}
         </ul>
       )}
     </Panel>
+  );
+}
+
+/**
+ * The guest's name and the lead's status for one row, without loading every lead. The name is
+ * stored on the follow-up; follow-ups created before that read only the lead's name. The status
+ * is a single small field per row.
+ */
+function useLeadSummary(f: FollowUp) {
+  const { hotelId } = useHotel();
+  const base = hotelId ? `leads/${hotelId}/${f.leadId}` : null;
+  const status = useRtdbValue<LeadStatus>(base ? `${base}/status` : null);
+  const storedName = useRtdbValue<string>(base && !f.customerName ? `${base}/customerName` : null);
+  const meta = status.data ? LEAD_STATUS_META[status.data] : undefined;
+  return {
+    name: f.customerName ?? storedName.data ?? null,
+    meta,
+    loading: status.loading || storedName.loading,
+    removed: !status.loading && !status.data,
+  };
+}
+
+function FollowUpRow({
+  followUp: f,
+  nameOf,
+  now,
+  timeOnly,
+  busy,
+  onUpdate,
+}: {
+  followUp: FollowUp;
+  nameOf: (uid?: string) => string | undefined;
+  now: number;
+  timeOnly?: boolean;
+  busy: boolean;
+  onUpdate: (f: FollowUp, status: FollowUp["status"]) => Promise<void>;
+}) {
+  const lead = useLeadSummary(f);
+  const overdue = f.status === "open" && f.dueAt < now;
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:flex-nowrap sm:px-5">
+      <div className="w-full shrink-0 sm:w-36">
+        <p className={cn("text-sm font-medium tabular-nums", overdue && "text-warning-ink")} title={fmtDateTime(f.dueAt)}>
+          {timeOnly ? fmtTime(f.dueAt) : fmtDateTime(f.dueAt)}
+        </p>
+        {overdue && <p className="text-xs text-warning-ink">{fmtRelative(f.dueAt)}</p>}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="flex min-h-6 flex-wrap items-center gap-2">
+          {lead.removed ? (
+            <span className="text-muted-foreground">{lead.name ? `${lead.name} (lead removed)` : "Removed lead"}</span>
+          ) : lead.name ? (
+            <Link href={`/leads/${f.leadId}`} className="font-medium underline-offset-4 hover:underline">
+              {lead.name}
+            </Link>
+          ) : (
+            <>
+              <Skeleton aria-hidden className="h-4 w-32" />
+              <span className="sr-only">Loading guest</span>
+            </>
+          )}
+          {lead.meta && <StatusBadge meta={lead.meta} />}
+        </p>
+        <p className="truncate text-xs text-muted-foreground">
+          {nameOf(f.assignedTo) ?? "Anyone"}
+          {f.note ? ` · ${f.note}` : ""}
+        </p>
+      </div>
+      <div className="flex shrink-0 gap-1">
+        {f.status === "open" ? (
+          <>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => void onUpdate(f, "done")}>
+              {busy ? <LoaderCircle aria-hidden className="animate-spin" /> : <Check aria-hidden />}
+              Done
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 text-muted-foreground"
+              aria-label={`Cancel follow-up${lead.name ? ` with ${lead.name}` : ""}`}
+              title="Cancel"
+              disabled={busy}
+              onClick={() => void onUpdate(f, "cancelled")}
+            >
+              <X aria-hidden />
+            </Button>
+          </>
+        ) : (
+          <>
+            <span className="self-center text-xs text-muted-foreground">{f.status === "done" ? "Done" : "Cancelled"}</span>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 text-muted-foreground"
+              aria-label={`Reopen follow-up${lead.name ? ` with ${lead.name}` : ""}`}
+              title="Reopen"
+              disabled={busy}
+              onClick={() => void onUpdate(f, "open")}
+            >
+              <RotateCcw aria-hidden />
+            </Button>
+          </>
+        )}
+      </div>
+    </li>
   );
 }

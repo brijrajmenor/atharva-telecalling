@@ -1,11 +1,11 @@
 import { agentConfigSchema } from "@/lib/domain/schemas";
 import type { AgentConfiguration } from "@/lib/domain/types";
-import { hotelRoute, MANAGERS } from "@/lib/server/auth";
+import { ADMINS, hotelRoute } from "@/lib/server/auth";
 import { clean, newKey } from "@/lib/server/contacts";
 import { adminDb } from "@/lib/server/firebase-admin";
 import { ok, parseJson } from "@/lib/server/http";
 
-export const POST = hotelRoute<{ hotelId: string }>(MANAGERS, async (request, ctx) => {
+export const POST = hotelRoute<{ hotelId: string }>(ADMINS, async (request, ctx) => {
   const input = await parseJson(request, agentConfigSchema);
   const id = newKey();
   const now = Date.now();

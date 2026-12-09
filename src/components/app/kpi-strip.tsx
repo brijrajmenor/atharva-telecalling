@@ -1,12 +1,20 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { useState } from "react";
-import { describePoint, seriesSummary, Sparkline, type SparkSeries } from "@/components/charts/sparkline";
-import type { KpiDelta, TrendPoint } from "@/lib/metrics";
+import type { SparkSeries } from "@/components/charts/sparkline";
+import type { KpiDelta } from "@/lib/metrics";
 import { cn } from "@/lib/utils";
 
 export type KpiTrend = SparkSeries;
+
+// The trend line pulls in the chart library, so it loads only when a tile has a trend. The
+// placeholder matches the sparkline's 28px height (h-7), so nothing moves when it arrives.
+const TrendLine = dynamic(() => import("./kpi-trend"), {
+  ssr: false,
+  loading: () => <div aria-hidden className="-mx-1 h-7" />,
+});
 
 export interface Kpi {
   label: string;
@@ -29,7 +37,8 @@ const TONE: Record<KpiDelta["tone"], string> = {
 const DIRECTION_ICON = { up: ArrowUpRight, down: ArrowDownRight, flat: Minus } as const;
 
 function KpiTile({ kpi, loading, comparison }: { kpi: Kpi; loading?: boolean; comparison?: string }) {
-  const [active, setActive] = useState<TrendPoint | null>(null);
+  // The hovered trend point, already written out ("12 Mar: 40 calls").
+  const [active, setActive] = useState<string | null>(null);
   const DeltaIcon = kpi.delta ? DIRECTION_ICON[kpi.delta.direction] : null;
 
   return (
@@ -57,9 +66,7 @@ function KpiTile({ kpi, loading, comparison }: { kpi: Kpi; loading?: boolean; co
       {(kpi.caption || active) && !loading && (
         <dd className="truncate text-xs text-muted-foreground tabular">
           {active && kpi.trend ? (
-            <span className="text-foreground">
-              {active.label}: {describePoint(kpi.trend, active)}
-            </span>
+            <span className="text-foreground">{active}</span>
           ) : (
             kpi.caption
           )}
@@ -67,8 +74,7 @@ function KpiTile({ kpi, loading, comparison }: { kpi: Kpi; loading?: boolean; co
       )}
       {kpi.trend && !loading && (
         <dd className="mt-auto pt-2">
-          <Sparkline points={kpi.trend.points} onActive={setActive} className="-mx-1" />
-          <span className="sr-only">{seriesSummary(kpi.trend)}</span>
+          <TrendLine trend={kpi.trend} onActive={setActive} />
         </dd>
       )}
     </div>

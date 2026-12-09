@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useHotel } from "@/components/providers/hotel-provider";
@@ -12,9 +12,13 @@ import { cn } from "@/lib/utils";
 import { Brand, BrandMark } from "./brand";
 import { CallingStatus } from "./calling-status";
 import { HotelSwitcher } from "./hotel-switcher";
-import { activeHref, NAV, navItemFor } from "./nav";
+import { activeHref, navItemFor, visibleNav } from "./nav";
 import { RailTooltip } from "./rail-tooltip";
 import { UserMenu } from "./user-menu";
+import { CommandPalette, useCommandPalette } from "./command-palette";
+import { KeyboardShortcutsHelp, useKeyboardShortcutsHelp } from "./keyboard-shortcuts";
+import { useRouter } from "next/navigation";
+import { Plus, Search, Sparkles, Megaphone, Users, PhoneCall, CalendarClock, FileUp, Ban, Settings } from "lucide-react";
 
 /*
  * Layout adapted from the 21st.dev "Dashboard Shell" (@isaiahbjork): a sidebar that folds to an
@@ -27,9 +31,12 @@ const COLLAPSE_KEY = "hop.sidebarCollapsed";
 function NavLinks({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
   const active = activeHref(pathname);
+  // The rail and the drawer both render this, so one role filter covers both.
+  const { can } = useHotel();
+  const groups = useMemo(() => visibleNav(can), [can]);
   return (
     <nav aria-label="Main" className={cn("flex flex-col", collapsed ? "gap-3" : "gap-5")}>
-      {NAV.map((group, gi) => (
+      {groups.map((group, gi) => (
         <div key={group.label ?? gi} className="flex flex-col">
           {group.label &&
             (collapsed ? (
@@ -196,12 +203,69 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // the saved preference during the first render cannot cause a hydration mismatch.
   const [collapsed, setCollapsed] = useState(() => (typeof window === "undefined" ? false : readCollapsed()));
   const pathname = usePathname();
+  const router = useRouter();
+  const { can } = useHotel();
   // Close the mobile drawer whenever the route changes (state reset during render, not in an effect).
   const [drawerPath, setDrawerPath] = useState(pathname);
   if (drawerPath !== pathname) {
     setDrawerPath(pathname);
     setDrawerOpen(false);
   }
+
+  // Global command palette (⌘K)
+  const { open: paletteOpen, setOpen: setPaletteOpen } = useCommandPalette();
+  // Global keyboard shortcuts help (?)
+  const { open: shortcutsOpen, setOpen: setShortcutsOpen } = useKeyboardShortcutsHelp();
+
+  // Build command palette sections
+  const isManager = can("manager");
+  const commandSections = useMemo(() => {
+    const navigate = (href: string) => {
+      router.push(href);
+      router.refresh();
+    };
+
+    const sections = [
+      {
+        id: "navigation",
+        label: "Navigation",
+        items: [
+          { id: "go-dashboard", label: "Dashboard", description: "Overview of calling activity", shortcut: "G D", icon: <Sparkles size={16} />, action: () => navigate("/dashboard") },
+          { id: "go-calls", label: "Call history", description: "All calls with outcomes and transcripts", shortcut: "G C", icon: <PhoneCall size={16} />, action: () => navigate("/calls") },
+          { id: "go-live", label: "Live activity", description: "Real-time call monitoring", shortcut: "G L", icon: <CalendarClock size={16} />, action: () => navigate("/calls/live") },
+          { id: "go-campaigns", label: "Campaigns", description: "Create and manage outbound campaigns", shortcut: "G A", icon: <Megaphone size={16} />, action: () => navigate("/campaigns") },
+          { id: "go-contacts", label: "Contacts", description: "Guest directory and do-not-call list", shortcut: "G O", icon: <Users size={16} />, action: () => navigate("/contacts") },
+          { id: "go-leads", label: "Leads", description: "Interested guests and bookings", shortcut: "G L", icon: <Sparkles size={16} />, action: () => navigate("/leads") },
+          { id: "go-followups", label: "Follow-ups", description: "Scheduled callbacks and next steps", shortcut: "G F", icon: <CalendarClock size={16} />, action: () => navigate("/follow-ups") },
+          { id: "go-settings", label: "Settings", description: "Hotel, team, integrations, compliance", shortcut: "G S", icon: <Settings size={16} />, action: () => navigate("/settings") },
+        ],
+      },
+      {
+        id: "actions",
+        label: "Quick actions",
+        items: [
+          { id: "new-campaign", label: "New campaign", description: "Launch an outbound calling campaign", shortcut: "N", icon: <Megaphone size={16} />, action: () => navigate("/campaigns/new") },
+          { id: "import-contacts", label: "Import contacts", description: "Upload a CSV of guests to call", shortcut: "⌘ I", icon: <FileUp size={16} />, action: () => navigate("/contacts/import") },
+          { id: "add-contact", label: "Add guest", description: "Manually add a single contact", shortcut: "⌘ N", icon: <Plus size={16} />, action: () => navigate("/contacts/new") },
+          { id: "test-call", label: "Place test call", description: "Test the AI agent with a test call", shortcut: "⌘ T", icon: <PhoneCall size={16} />, action: () => navigate("/agents") },
+        ],
+      },
+      {
+        id: "search",
+        label: "Search",
+        items: [
+          { id: "search-calls", label: "Search calls", description: "Filter call history by guest, outcome, campaign", shortcut: "/", icon: <Search size={16} />, action: () => navigate("/calls") },
+          { id: "search-contacts", label: "Search contacts", description: "Find guests by name, phone, or email", shortcut: "⌘ /", icon: <Search size={16} />, action: () => navigate("/contacts") },
+        ],
+      },
+    ];
+
+    // Filter out manager-only actions for staff
+    return sections.filter((section) => {
+      if (section.id === "actions" && !isManager) return false;
+      return true;
+    });
+  }, [router, isManager]);
 
   const toggle = useCallback(() => {
     setCollapsed((value) => {
@@ -271,6 +335,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </Sheet>
 
       <div className="flex min-w-0 flex-col">
+        <CommandPalette sections={commandSections} open={paletteOpen} onOpenChange={setPaletteOpen} />
+        <KeyboardShortcutsHelp open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
         <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur-sm sm:px-4 lg:px-10">
           <Button
             variant="ghost"

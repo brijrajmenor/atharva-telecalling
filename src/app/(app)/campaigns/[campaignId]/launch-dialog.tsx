@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CircleCheck, LoaderCircle, Rocket, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Notice } from "@/components/app/notice";
+import { useHotel } from "@/components/providers/hotel-provider";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -85,6 +86,7 @@ export function LaunchDialog({
   /** Reasons the campaign can't launch; shown instead of the launch button. */
   blockers: React.ReactNode[];
 }) {
+  const admin = useHotel().can("admin");
   const [phase, setPhase] = useState<Phase>("confirm");
   const [progress, setProgress] = useState<LaunchProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -193,6 +195,9 @@ export function LaunchDialog({
             ))}
           </ul>
         )}
+        {phase === "confirm" && blockers.length > 0 && !admin && (
+          <p className="text-xs text-muted-foreground">An admin handles calling, compliance and AI agent setup.</p>
+        )}
 
         {phase === "confirm" && !blockers.length && (
           <ul className="space-y-1.5 text-sm">
@@ -245,9 +250,12 @@ export function LaunchDialog({
                 Cancel
               </Button>
               {blockers.length ? (
-                <Button asChild variant="outline">
-                  <Link href="/settings/compliance">Open launch checklist</Link>
-                </Button>
+                // Settings is admin-only; others get the note under the blockers instead.
+                admin && (
+                  <Button asChild variant="outline">
+                    <Link href="/settings/compliance">Open launch checklist</Link>
+                  </Button>
+                )
               ) : (
                 <Button onClick={() => void run("launch")}>
                   <Rocket aria-hidden /> Launch and upload {fmtNumber(eligibleCount)}

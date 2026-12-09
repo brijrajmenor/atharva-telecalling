@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { DataTable, type Column } from "@/components/app/data-table";
 import { DemoBadge } from "@/components/app/demo-badge";
 import { EmptyState } from "@/components/app/empty-state";
-import { KpiStrip } from "@/components/app/kpi-strip";
+import { KpiStrip, type Kpi } from "@/components/app/kpi-strip";
 import { PageHeader } from "@/components/app/page-header";
 import { Panel } from "@/components/app/panel";
 import { Segmented } from "@/components/app/segmented";
@@ -16,11 +16,13 @@ import { SparklineCell } from "@/components/charts/sparkline";
 import { ChartLegend, DAILY_SERIES, DailyCallsChart } from "@/components/charts/daily-calls-chart";
 import { useHotel } from "@/components/providers/hotel-provider";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { CALL_RATE_INR_PER_MIN, estimateCostInr } from "@/config/billing";
 import { useNow } from "@/hooks/use-now";
 import { useRtdbList } from "@/hooks/use-rtdb";
 import { CALL_STATUS_META, CAMPAIGN_STATUS_META, LEAD_STATUS_META, OUTCOME_META } from "@/lib/domain/status";
 import type { CallRecord, Campaign, FollowUp, Lead } from "@/lib/domain/types";
-import { fmtDate, fmtDuration, fmtNumber, fmtPercent, fmtRelative, pluralize } from "@/lib/format";
+import { fmtDate, fmtDuration, fmtInr, fmtNumber, fmtPercent, fmtRelative, pluralize } from "@/lib/format";
 import {
   campaignProgress,
   computeDashboard,
@@ -28,7 +30,6 @@ import {
   dialledSummary,
   pointsDelta,
   rangeStart,
-  secondsDelta,
   trendPoints,
   type DailyPoint,
   type DashboardMetrics,
@@ -38,6 +39,11 @@ type Range = "7" | "30" | "90";
 
 const DAY_MS = 86_400_000;
 const ACTIVE_STATUSES: Campaign["status"][] = ["running", "scheduled", "paused", "launching"];
+/**
+ * KpiStrip fills rows evenly with 4 or 6 tiles. With 5 (no minutes tile), the last tile spans
+ * the gap in the 2- and 3-column layouts until all five fit on one row at xl.
+ */
+const FIVE_TILE_STRIP = "lg:grid-cols-3 [&>:last-child]:col-span-2 xl:[&>:last-child]:col-span-1";
 
 function guestsDialled(c: Campaign): string {
   const p = campaignProgress(c);
@@ -50,7 +56,9 @@ interface CampaignRow {
 }
 
 export function DashboardView() {
-  const { hotelId, hotel } = useHotel();
+  const { hotelId, hotel, can } = useHotel();
+  // Minutes and cost are for admins; everyone else sees call counts only.
+  const isAdmin = can("admin");
   const now = useNow();
   const [range, setRange] = useState<Range>("30");
   const [since, setSince] = useState(() => rangeStart(30, Date.now()));
@@ -174,9 +182,25 @@ export function DashboardView() {
     },
     { id: "status", header: "Call", cell: (c) => <StatusBadge meta={CALL_STATUS_META[c.status]} /> },
     { id: "outcome", header: "Outcome", hideBelow: "sm", cell: (c) => (c.status === "connected" ? <StatusBadge meta={OUTCOME_META[c.outcome]} /> : <span className="text-muted-foreground">—</span>) },
-    { id: "duration", header: "Talk time", align: "right", hideBelow: "md", cell: (c) => fmtDuration(c.durationSec) },
+    ...(isAdmin ? [{ id: "duration", header: "Talk time", align: "right", hideBelow: "md", cell: (c) => fmtDuration(c.durationSec) } satisfies Column<CallRecord>] : []),
     { id: "when", header: "When", align: "right", cell: (c) => <span className="text-muted-foreground">{fmtRelative(c.initiatedAt)}</span> },
   ];
+
+  const minutesKpi: Kpi = {
+    label: "Call minutes",
+    value: fmtNumber(m.totalBillableMinutes),
+    caption: (
+      <>
+        <span aria-hidden>≈ </span>
+        <span className="sr-only">Estimated cost </span>
+        {fmtInr(estimateCostInr(m.totalBillableMinutes))} at {fmtInr(CALL_RATE_INR_PER_MIN)}/min
+      </>
+    ),
+    delta: vs && countDelta(m.totalBillableMinutes, vs.totalBillableMinutes, null),
+    trend: { points: trend((p) => p.billableMin), format: (v) => pluralize(v, "minute") },
+  };
+  const trendHint = `Point to or tap a trend line to read each ${days > 31 ? "week" : "day"}.`;
+  const minutesHint = isAdmin ? " Each call's minutes are rounded up; cost is an estimate and leaves out test calls." : "";
 
   return (
     <div className="space-y-6">
@@ -235,9 +259,10 @@ export function DashboardView() {
         comparison={vs ? `the previous ${days} days` : undefined}
         note={
           vs
-            ? `Changes compare with the previous ${days} days. Point to or tap a trend line to read each ${days > 31 ? "week" : "day"}.`
-            : `Point to or tap a trend line to read each ${days > 31 ? "week" : "day"}. Changes appear once the hotel has a full previous ${days} days to compare with.`
+            ? `Changes compare with the previous ${days} days. ${trendHint}${minutesHint}`
+            : `${trendHint} Changes appear once the hotel has a full previous ${days} days to compare with.${minutesHint}`
         }
+        className={cn(isAdmin ? "stagger-enter" : FIVE_TILE_STRIP, "stagger-enter")}
         items={[
           {
             label: "Calls completed",
@@ -279,17 +304,11 @@ export function DashboardView() {
             delta: vs && countDelta(m.bookingsConfirmed, vs.bookingsConfirmed, true),
             trend: { points: trend((p) => p.bookings), format: (v) => pluralize(v, "booking") },
           },
-          {
-            label: "Avg. talk time",
-            value: m.avgTalkSec === null ? "—" : fmtDuration(m.avgTalkSec),
-            caption: `${fmtNumber(m.optOuts)} opted out`,
-            delta: vs && secondsDelta(m.avgTalkSec, vs.avgTalkSec, null),
-            trend: { points: trend((p) => (p.talkCalls ? p.talkSec / p.talkCalls : null)), format: (v) => fmtDuration(v), empty: "no answered calls" },
-          },
+          ...(isAdmin ? [minutesKpi] : []),
         ]}
       />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 stagger-enter">
         <Panel
           className="lg:col-span-2"
           id="daily"
@@ -330,7 +349,7 @@ export function DashboardView() {
         </Panel>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 stagger-enter">
         <Panel
           className="lg:col-span-2"
           id="recent-calls"
@@ -351,7 +370,7 @@ export function DashboardView() {
             getRowId={(c) => c.id}
             rowHref={(c) => `/calls/${c.id}`}
             loading={calls.loading}
-            empty={<EmptyState compact icon={PhoneCall} title="No calls in this period" description="Launch a campaign or place a test call from AI agent." />}
+            empty={<EmptyState compact icon={PhoneCall} title="No calls in this period" description={isAdmin ? "Launch a campaign or place a test call from AI agent." : "Calls appear here once a campaign is running."} />}
           />
         </Panel>
 
@@ -370,7 +389,7 @@ export function DashboardView() {
         </Panel>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 stagger-enter">
         <Panel
           className="lg:col-span-2"
           id="campaign-activity"

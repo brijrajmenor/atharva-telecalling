@@ -11,7 +11,7 @@ import {
   startAt as qStartAt,
   type QueryConstraint,
 } from "firebase/database";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { firebase } from "@/lib/firebase/client";
 
 export interface RtdbState<T> {
@@ -77,4 +77,64 @@ export function useRtdbList<T extends { id?: string }>(path: string | null, opti
 
   if (state.token !== token) return { data: [], loading: !!path, error: null };
   return state;
+}
+
+export interface LatestListOptions {
+  /** Indexed child that orders the list; the rows with the highest values are loaded. */
+  orderByChild: string;
+  equalTo?: string | number | boolean;
+  /** Rows loaded at first and added by each loadMore(). Default 500. */
+  pageSize?: number;
+}
+
+export interface LatestListState<T> extends RtdbState<T[]> {
+  /** How many rows were asked for. */
+  limit: number;
+  /** The limit was reached, so older rows may exist that are not loaded. */
+  capped: boolean;
+  /** A bigger page is loading; `data` still holds the rows already shown. */
+  loadingMore: boolean;
+  loadMore: () => void;
+}
+
+/**
+ * Live list of the latest rows under a path (limitToLast on an indexed child), with a
+ * "load more" that raises the limit. While a bigger page loads, the rows already shown stay
+ * on screen instead of blanking the list. The limit resets when the path or query changes.
+ */
+export function useRtdbLatest<T extends { id?: string }>(path: string | null, options: LatestListOptions): LatestListState<T> {
+  const pageSize = options.pageSize ?? 500;
+  const base = path ? `${path}?${JSON.stringify([options.orderByChild, options.equalTo ?? null])}` : null;
+
+  const [limitState, setLimitState] = useState({ base, limit: pageSize });
+  let limit = limitState.limit;
+  if (limitState.base !== base) {
+    limit = pageSize;
+    setLimitState({ base, limit });
+  }
+
+  const list = useRtdbList<T>(path, { orderByChild: options.orderByChild, equalTo: options.equalTo, limitToLast: limit });
+
+  // Last settled result for this query, shown while a bigger page loads.
+  const [settled, setSettled] = useState<{ base: string | null; limit: number; state: RtdbState<T[]> } | null>(null);
+  if (!list.loading && (settled?.base !== base || settled.state !== list)) {
+    setSettled({ base, limit, state: list });
+  }
+  const loadingMore = list.loading && settled?.base === base;
+  const shown = loadingMore && settled ? settled.state : list;
+  const shownLimit = loadingMore && settled ? settled.limit : limit;
+
+  const loadMore = useCallback(() => {
+    setLimitState((s) => ({ base: s.base, limit: s.limit + pageSize }));
+  }, [pageSize]);
+
+  return {
+    data: shown.data,
+    loading: list.loading && !loadingMore,
+    error: shown.error,
+    limit,
+    capped: shown.data.length >= shownLimit,
+    loadingMore,
+    loadMore,
+  };
 }

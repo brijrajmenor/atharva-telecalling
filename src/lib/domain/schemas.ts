@@ -203,13 +203,21 @@ export const leadUpdateSchema = z.object({
   bookingReference: optionalText(80),
 });
 
-export const leadCreateSchema = z.object({
-  customerName: trimmed(120).min(1, "Name is required."),
-  phone: indianPhoneSchema,
-  contactId: z.string().max(128).optional(),
-  status: z.enum(LEAD_STATUSES).default("new"),
-  customerComments: optionalText(2000),
-});
+export const leadCreateSchema = z
+  .object({
+    customerName: trimmed(120).min(1, "Name is required."),
+    /** May be left out only with callId: the number then comes from the call's guest record. */
+    phone: indianPhoneSchema.optional(),
+    contactId: z.string().max(128).optional(),
+    status: z.enum(LEAD_STATUSES).default("new"),
+    customerComments: optionalText(2000),
+    /** The call this lead comes from. The server links the call and the lead both ways. */
+    callId: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,128}$/, "Invalid call.")
+      .optional(),
+  })
+  .refine((v) => v.phone !== undefined || v.callId !== undefined, { path: ["phone"], message: "Phone number is required." });
 
 export const leadNoteSchema = z.object({ text: trimmed(2000).min(1, "Write a note first.") });
 

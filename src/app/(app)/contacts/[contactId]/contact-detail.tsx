@@ -66,6 +66,8 @@ export function ContactDetail() {
   }
 
   const manager = can("manager");
+  // Talk time is for admins; everyone else sees call counts only.
+  const isAdmin = can("admin");
   const suppressed = !!suppression.data;
 
   return (
@@ -181,7 +183,7 @@ export function ContactDetail() {
                     >
                       <StatusBadge meta={CALL_STATUS_META[call.status]} />
                       {call.status === "connected" && <StatusBadge meta={OUTCOME_META[call.outcome]} />}
-                      <span className="text-sm text-muted-foreground">{fmtDuration(call.durationSec)}</span>
+                      {isAdmin && <span className="text-sm text-muted-foreground">{fmtDuration(call.durationSec)}</span>}
                       <span className="ml-auto text-xs text-muted-foreground tabular-nums">{fmtDateTime(call.initiatedAt)}</span>
                     </Link>
                   </li>

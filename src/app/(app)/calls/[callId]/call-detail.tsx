@@ -1,14 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
-import { get, ref } from "firebase/database";
-import { AudioLines, LoaderCircle, MessageSquareText, Plus, RefreshCw, Sparkles } from "lucide-react";
+import { useParams } from "next/navigation";
+import { AudioLines, LoaderCircle, MessageSquareText, RefreshCw, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DemoBadge } from "@/components/app/demo-badge";
 import { EmptyState } from "@/components/app/empty-state";
-import { KpiStrip } from "@/components/app/kpi-strip";
+import { KpiStrip, type Kpi } from "@/components/app/kpi-strip";
 import { Notice } from "@/components/app/notice";
 import { PageHeader } from "@/components/app/page-header";
 import { DetailList, Panel } from "@/components/app/panel";
@@ -20,9 +19,12 @@ import { Transcript, type TranscriptSegment } from "@/components/ui/transcript";
 import { useRtdbValue } from "@/hooks/use-rtdb";
 import { api, apiBlob, errorMessage } from "@/lib/api-client";
 import { CALL_STATUS_META, OUTCOME_META } from "@/lib/domain/status";
-import type { AgentConfiguration, BookingRequirements, CallRecord, Campaign, Lead } from "@/lib/domain/types";
-import { firebase } from "@/lib/firebase/client";
+import { CALL_STATUSES, CALL_STATUS_LABELS, type CallRecord, type CallStatus, type Campaign } from "@/lib/domain/types";
+import type { AgentConfiguration, BookingRequirements } from "@/lib/domain/types";
 import { fmtDate, fmtDateTime, fmtDuration } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { CallLeadPanel } from "./call-lead-panel";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 const REQUIREMENT_LABELS: [keyof BookingRequirements, string][] = [
   ["checkInDate", "Check-in"],
@@ -47,15 +49,12 @@ const EXTRACTION_NOTE: Record<NonNullable<CallRecord["extractionSource"]>, strin
 
 export function CallDetail() {
   const { callId } = useParams<{ callId: string }>();
-  const router = useRouter();
   const { hotelId, apiBase, settings, can } = useHotel();
   const call = useRtdbValue<CallRecord>(hotelId ? `calls/${hotelId}/${callId}` : null);
   const c = call.data;
   const campaign = useRtdbValue<Pick<Campaign, "name">>(hotelId && c?.campaignId ? `campaigns/${hotelId}/${c.campaignId}` : null);
-  const lead = useRtdbValue<Pick<Lead, "status" | "id">>(hotelId && c?.leadId ? `leads/${hotelId}/${c.leadId}` : null);
   const agentName = useAgentName(hotelId, c);
   const [refreshing, setRefreshing] = useState(false);
-  const [creatingLead, setCreatingLead] = useState(false);
 
   const segments = useMemo<TranscriptSegment[]>(
     () => (c?.transcript ?? []).map((t, i) => ({ id: String(i), role: t.role === "agent" ? "assistant" : "user", text: t.text })),
@@ -83,11 +82,24 @@ export function CallDetail() {
       />
     );
   }
+  // c is guaranteed non-null after the early return above
+  const callRecord = c;
 
   const manager = can("manager");
-  const guestName = c.contactName ?? (c.source === "test" ? "Test call" : c.phoneMasked);
-  const extracted = c.extracted ?? {};
+  const guestName = callRecord.contactName ?? (callRecord.source === "test" ? "Test call" : callRecord.phoneMasked);
+  const extracted = (callRecord.extracted ?? {}) as Record<string, string | number | undefined>;
   const captured = REQUIREMENT_LABELS.filter(([k]) => extracted[k] !== undefined && extracted[k] !== "");
+  // A lead can be created only from a conversation with a known guest (their number comes from the guest record).
+  const showLead = !!callRecord.leadId || (callRecord.status === "connected" && !!callRecord.contactId);
+  const kpis: Kpi[] = [
+    // Minutes are admin-only; everyone else sees counts, never talk time.
+    ...(can("admin") ? [{ label: "Talk time", value: fmtDuration(callRecord.durationSec) }] : []),
+    { label: "Started", value: callRecord.startedAt ? fmtDateTime(callRecord.startedAt) : "—", caption: callRecord.startedAt ? undefined : `requested ${fmtDateTime(callRecord.initiatedAt)}` },
+    { label: "Language", value: callRecord.language ?? "—" },
+    { label: "Attempt", value: callRecord.retryAttempt ? `Retry ${callRecord.retryAttempt}` : "First", caption: callRecord.campaignId ? (campaign.data?.name ?? "Campaign") : "Test call" },
+  ];
+
+  const [changingStatus, setChangingStatus] = useState<string | null>(null);
 
   async function refresh() {
     setRefreshing(true);
@@ -101,21 +113,19 @@ export function CallDetail() {
     }
   }
 
-  async function createLead() {
-    if (!c?.contactId) return;
-    setCreatingLead(true);
+  async function changeStatus(newStatus: CallStatus) {
+    if (newStatus === callRecord.status) return;
+    setChangingStatus(newStatus);
     try {
-      const phone = (await get(ref(firebase().db, `contacts/${hotelId}/${c.contactId}/phone`))).val() as string | null;
-      if (!phone) throw new Error("The guest's contact record no longer exists, so their number isn't available.");
-      const created = await api<Lead>(`${apiBase}/leads`, {
-        method: "POST",
-        body: { customerName: c.contactName ?? "Guest", phone, contactId: c.contactId, status: "new", customerComments: extracted.customerComments },
+      await api(`${apiBase}/calls/${callId}/status`, {
+        method: "PATCH",
+        body: { status: newStatus },
       });
-      toast.success("Lead created.");
-      router.push(`/leads/${created.id}`);
+      toast.success(`Status updated to ${CALL_STATUS_LABELS[newStatus]}.`);
     } catch (e) {
       toast.error(errorMessage(e));
-      setCreatingLead(false);
+    } finally {
+      setChangingStatus(null);
     }
   }
 
@@ -126,63 +136,88 @@ export function CallDetail() {
         title={guestName}
         meta={
           <>
-            <StatusBadge meta={CALL_STATUS_META[c.status]} />
-            {c.status === "connected" && <StatusBadge meta={OUTCOME_META[c.outcome]} />}
-            {c.demo && <DemoBadge />}
-            <span className="text-xs text-muted-foreground tabular-nums">{c.phoneMasked}</span>
+            <StatusBadge meta={CALL_STATUS_META[callRecord.status]} />
+            {callRecord.status === "connected" && <StatusBadge meta={OUTCOME_META[callRecord.outcome]} />}
+            {callRecord.demo && <DemoBadge />}
+            <span className="text-xs text-muted-foreground tabular-nums">{callRecord.phoneMasked}</span>
           </>
         }
         actions={
           <>
-            {manager && !c.demo && (c.sarvam.interactionId || c.status === "dialing") && (
+            {manager && !callRecord.demo && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" disabled={changingStatus !== null}>
+                    {changingStatus ? (
+                      <>
+                        <RotateCcw aria-hidden className="animate-spin" />
+                        Changing…
+                      </>
+                    ) : (
+                      <>
+                        <MessageSquareText aria-hidden className="size-4" />
+                        Change status
+                      </>
+                    )}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  {CALL_STATUSES.map((s) => (
+                    <DropdownMenuItem
+                      key={s}
+                      className={cn(
+                        s === callRecord.status ? "bg-muted font-medium" : "",
+                        changingStatus === s && "opacity-50",
+                      )}
+                      disabled={s === callRecord.status || changingStatus !== null}
+                      onSelect={() => void changeStatus(s)}
+                      inset
+                    >
+                      <div className="flex items-center gap-2">
+                        <StatusBadge meta={CALL_STATUS_META[s]} />
+                        <span className="text-sm">{CALL_STATUS_LABELS[s]}</span>
+                      </div>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {manager &&
+            !callRecord.demo &&
+            (callRecord.sarvam.interactionId || callRecord.status === "dialing") && (
               <Button variant="ghost" size="sm" onClick={() => void refresh()} disabled={refreshing}>
                 {refreshing ? <LoaderCircle aria-hidden className="animate-spin" /> : <RefreshCw aria-hidden />}
                 Fetch from Sarvam
               </Button>
             )}
-            {c.leadId ? (
-              <Button size="sm" variant="outline" asChild>
-                <Link href={`/leads/${c.leadId}`}>
-                  <Sparkles aria-hidden /> View lead
-                </Link>
-              </Button>
-            ) : (
-              c.status === "connected" &&
-              c.contactId && (
-                <Button size="sm" variant="outline" onClick={() => void createLead()} disabled={creatingLead}>
-                  {creatingLead ? <LoaderCircle aria-hidden className="animate-spin" /> : <Plus aria-hidden />}
-                  Create lead
-                </Button>
-              )
-            )}
           </>
         }
       />
 
-      {c.status === "dialing" && (
+      {callRecord.status === "dialing" && (
         <Notice tone="info">
           Sarvam hasn&apos;t reported this call yet. The result, transcript and booking details appear here automatically when the call
           ends.
         </Notice>
       )}
-      {c.outcome === "unknown" && c.status === "connected" && (
+      {callRecord.outcome === "unknown" && callRecord.status === "connected" && (
         <Notice tone="warning">The agent didn&apos;t return a clear outcome for this call. Read the transcript and update the lead if needed.</Notice>
       )}
-      {c.sarvam.failureReason && c.status !== "connected" && (
-        <Notice tone="warning">Sarvam reported: {c.sarvam.failureReason}</Notice>
+      {callRecord.sarvam.failureReason && callRecord.status !== "connected" && (
+        <Notice tone="warning">Sarvam reported: {callRecord.sarvam.failureReason}</Notice>
       )}
 
-      <KpiStrip
-        items={[
-          { label: "Talk time", value: fmtDuration(c.durationSec) },
-          { label: "Started", value: c.startedAt ? fmtDateTime(c.startedAt) : "—", caption: c.startedAt ? undefined : `requested ${fmtDateTime(c.initiatedAt)}` },
-          { label: "Language", value: c.language ?? "—" },
-          { label: "Attempt", value: c.retryAttempt ? `Retry ${c.retryAttempt}` : "First", caption: c.campaignId ? (campaign.data?.name ?? "Campaign") : "Test call" },
-        ]}
-      />
+      <KpiStrip items={kpis} />
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+      {/* Phones: lead status first, then the transcript. Wide screens: transcript left, lead status top right. */}
+      <div className={cn("grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]", showLead && "xl:grid-rows-[auto_1fr]")}>
+        {showLead && (
+          <div className="xl:col-start-2 xl:row-start-1">
+            <CallLeadPanel call={callRecord} />
+          </div>
+        )}
         <Panel
+          className={cn(showLead && "xl:col-start-1 xl:row-span-2 xl:row-start-1")}
           flush
           title={
             <span className="inline-flex items-center gap-2">
@@ -196,20 +231,20 @@ export function CallDetail() {
             segments={segments}
             showTimestamps={false}
             layout="stacked"
-            userLabel={c.contactName ?? "Guest"}
+            userLabel={callRecord.contactName ?? "Guest"}
             assistantLabel={agentName ?? "AI assistant"}
             announce={false}
             label={`Transcript of the call with ${guestName}`}
             empty={
               <p className="max-w-64 text-sm text-pretty text-muted-foreground">
-                {c.status === "connected" ? "Sarvam didn't include a transcript for this call." : "No conversation took place on this call."}
+                {callRecord.status === "connected" ? "Sarvam didn't include a transcript for this call." : "No conversation took place on this call."}
               </p>
             }
           />
         </Panel>
 
-        <div className="space-y-6">
-          <Panel title="Booking details" description={EXTRACTION_NOTE[c.extractionSource ?? "none"]}>
+        <div className={cn("space-y-6", showLead && "xl:col-start-2 xl:row-start-2")}>
+          <Panel title="Booking details" description={EXTRACTION_NOTE[callRecord.extractionSource ?? "none"]}>
             {captured.length ? (
               <DetailList
                 columns={1}
@@ -221,9 +256,9 @@ export function CallDetail() {
             ) : (
               <p className="text-sm text-muted-foreground">Nothing captured.</p>
             )}
-            {c.leadId && lead.data && (
+            {callRecord.leadId && (
               <p className="mt-4 border-t pt-3 text-xs text-muted-foreground">
-                A lead was created from this call. Bookings are confirmed by your team on the lead, never by the AI.
+                This call has a lead. Bookings are confirmed by your team on the lead, never by the AI.
               </p>
             )}
           </Panel>
@@ -231,7 +266,7 @@ export function CallDetail() {
           <RecordingPanel
             enabled={!!settings?.recording?.accessEnabled}
             manager={manager}
-            available={!!c.sarvam.appId && !!c.sarvam.interactionId && !c.demo}
+            available={!!callRecord.sarvam.appId && !!callRecord.sarvam.interactionId && !callRecord.demo}
             url={`${apiBase}/calls/${callId}/recording`}
           />
 
@@ -239,11 +274,11 @@ export function CallDetail() {
             <DetailList
               columns={1}
               items={[
-                { label: "Interaction", value: c.sarvam.interactionId && <code className="font-mono text-xs break-all">{c.sarvam.interactionId}</code> },
-                { label: "Attempt", value: c.sarvam.attemptId && <code className="font-mono text-xs break-all">{c.sarvam.attemptId}</code> },
-                { label: "Agent version", value: c.sarvam.appVersion ? `v${c.sarvam.appVersion}` : undefined },
-                { label: "Calling number", value: c.sarvam.agentPhoneNumber },
-                { label: "Completion", value: c.sarvam.completionStatus },
+                { label: "Interaction", value: callRecord.sarvam.interactionId && <code className="font-mono text-xs break-all">{callRecord.sarvam.interactionId}</code> },
+                { label: "Attempt", value: callRecord.sarvam.attemptId && <code className="font-mono text-xs break-all">{callRecord.sarvam.attemptId}</code> },
+                { label: "Agent version", value: callRecord.sarvam.appVersion ? `v${callRecord.sarvam.appVersion}` : undefined },
+                { label: "Calling number", value: callRecord.sarvam.agentPhoneNumber },
+                { label: "Completion", value: callRecord.sarvam.completionStatus },
               ]}
             />
           </Panel>

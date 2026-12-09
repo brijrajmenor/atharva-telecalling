@@ -10,15 +10,20 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
+import type { Role } from "@/lib/domain/types";
 
 export interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
+  /** Lowest role that sees this item. Everyone sees it when unset. */
+  minRole?: Role;
 }
 
 export interface NavGroup {
   label?: string;
+  /** Lowest role that sees this group. Everyone sees it when unset. */
+  minRole?: Role;
   items: NavItem[];
 }
 
@@ -42,6 +47,7 @@ export const NAV: NavGroup[] = [
   },
   {
     label: "Setup",
+    minRole: "admin",
     items: [
       { href: "/agents", label: "AI agent", icon: Bot },
       { href: "/settings", label: "Settings", icon: Settings },
@@ -49,6 +55,16 @@ export const NAV: NavGroup[] = [
   },
 ];
 
+/** The groups and items this role may see. Groups left with no items are dropped. */
+export function visibleNav(can: (minimum: Role) => boolean): NavGroup[] {
+  return NAV.flatMap((group) => {
+    if (group.minRole && !can(group.minRole)) return [];
+    const items = group.items.filter((item) => !item.minRole || can(item.minRole));
+    return items.length ? [{ ...group, items }] : [];
+  });
+}
+
+// Breadcrumb lookups use the full list, so a page reached by URL still names itself.
 const ALL_HREFS = NAV.flatMap((g) => g.items.map((i) => i.href));
 
 /** The nav item that best matches the current path (longest prefix wins). */

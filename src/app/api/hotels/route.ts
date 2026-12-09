@@ -12,7 +12,7 @@ import { handleRouteError, HttpError, ok, parseJson } from "@/lib/server/http";
  */
 export async function POST(request: Request) {
   try {
-    const user = await requireUser(request);
+    const user = await requireUser(request, { sensitive: true });
     const db = adminDb();
     const isPlatformAdmin = (await db.ref(`users/${user.uid}/platformAdmin`).get()).val() === true;
     if (!isPlatformAdmin) throw new HttpError(403, "Only platform admins can add hotels.");

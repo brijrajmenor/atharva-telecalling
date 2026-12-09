@@ -467,6 +467,7 @@ async function main() {
             const f: FollowUp = {
               id: id("demo-fu-"),
               leadId,
+              customerName: clean.customerName,
               dueAt: due,
               assignedTo: clean.assignedTo ?? uids.staff,
               note: status === "callback_requested" ? "Guest asked for a call back." : "Share rate and availability for requested dates.",
