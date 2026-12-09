@@ -55,6 +55,7 @@ export function CallDetail() {
   const campaign = useRtdbValue<Pick<Campaign, "name">>(hotelId && c?.campaignId ? `campaigns/${hotelId}/${c.campaignId}` : null);
   const agentName = useAgentName(hotelId, c);
   const [refreshing, setRefreshing] = useState(false);
+  const [changingStatus, setChangingStatus] = useState<string | null>(null);
 
   const segments = useMemo<TranscriptSegment[]>(
     () => (c?.transcript ?? []).map((t, i) => ({ id: String(i), role: t.role === "agent" ? "assistant" : "user", text: t.text })),
@@ -98,8 +99,6 @@ export function CallDetail() {
     { label: "Language", value: callRecord.language ?? "—" },
     { label: "Attempt", value: callRecord.retryAttempt ? `Retry ${callRecord.retryAttempt}` : "First", caption: callRecord.campaignId ? (campaign.data?.name ?? "Campaign") : "Test call" },
   ];
-
-  const [changingStatus, setChangingStatus] = useState<string | null>(null);
 
   async function refresh() {
     setRefreshing(true);

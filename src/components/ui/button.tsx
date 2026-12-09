@@ -50,6 +50,8 @@ function Button({
   asChild = false,
   loading = false,
   loadingText = "Loading...",
+  disabled,
+  children,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
@@ -57,17 +59,29 @@ function Button({
     loading?: boolean
     loadingText?: string
   }) {
-  const Comp = asChild ? Slot.Root : "button"
+  const shared = {
+    "data-slot": "button",
+    "data-variant": variant,
+    "data-size": size,
+    className: cn(buttonVariants({ variant, size, className })),
+  }
+
+  // Radix Slot merges onto exactly one child element, so asChild buttons
+  // pass their child through untouched (no spinner wrapper).
+  if (asChild) {
+    return (
+      <Slot.Root {...shared} {...props}>
+        {children}
+      </Slot.Root>
+    )
+  }
 
   return (
-    <Comp
-      data-slot="button"
-      data-variant={variant}
-      data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
-      disabled={props.disabled || loading}
-      aria-busy={loading}
+    <button
+      {...shared}
       {...props}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
     >
       {loading && (
         <Loader2
@@ -85,8 +99,8 @@ function Button({
           )}
         />
       )}
-      {loading ? loadingText : props.children}
-    </Comp>
+      {loading ? loadingText : children}
+    </button>
   )
 }
 
