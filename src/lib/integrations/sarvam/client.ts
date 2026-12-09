@@ -94,10 +94,13 @@ function parseRetryAfter(header: string | null): number | undefined {
 function extractErrorMessage(status: number, payload: unknown): { message: string; code?: string } {
   if (payload && typeof payload === "object") {
     const p = payload as Record<string, unknown>;
-    // Scheduling/outbound errors: { error: { code, message } }
+    // Scheduling/outbound errors: { error: { code, message, details? } }
     if (p.error && typeof p.error === "object") {
       const e = p.error as Record<string, unknown>;
-      return { message: String(e.message ?? `Sarvam returned ${status}`), code: e.code ? String(e.code) : undefined };
+      const base = String(e.message ?? `Sarvam returned ${status}`);
+      const extra = e.details ?? e.detail ?? e.errors ?? p.details ?? p.detail;
+      const suffix = extra !== undefined ? ` (${typeof extra === "string" ? extra : JSON.stringify(extra)})` : "";
+      return { message: `${base}${suffix}`, code: e.code ? String(e.code) : undefined };
     }
     // FastAPI validation errors: { detail: [{ loc, msg, type }] } or { detail: "message" }
     if (Array.isArray(p.detail)) {
@@ -168,11 +171,14 @@ export async function sarvamRequest<T>(opts: SarvamRequestOptions): Promise<T> {
     }
 
     const retryAfterSec = parseRetryAfter(response.headers.get("retry-after"));
+    const rawText = await response.text().catch(() => "");
     let payload: unknown = undefined;
-    try {
-      payload = await response.json();
-    } catch {
-      payload = undefined;
+    if (rawText) {
+      try {
+        payload = JSON.parse(rawText);
+      } catch {
+        payload = rawText;
+      }
     }
     const { message, code } = extractErrorMessage(response.status, payload);
     const transient = response.status === 429 || response.status === 502 || response.status === 503 || response.status === 504;
@@ -183,6 +189,7 @@ export async function sarvamRequest<T>(opts: SarvamRequestOptions): Promise<T> {
       status: response.status,
       code,
       attempt,
+      detail: payload === undefined ? undefined : typeof payload === "string" ? payload : JSON.stringify(payload),
     });
 
     if (transient && retryAllowed && attempt < MAX_ATTEMPTS) {

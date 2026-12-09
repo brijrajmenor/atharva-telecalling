@@ -44,9 +44,14 @@ export function handleRouteError(error: unknown, context: string) {
   if (error instanceof SarvamNotConfiguredError) return fail(503, error.message);
   if (error instanceof FirebaseAdminNotConfiguredError) return fail(503, error.message);
   if (error instanceof SarvamApiError) {
-    logger.warn("route.sarvam_error", { context, status: error.status, code: error.code });
+    logger.warn("route.sarvam_error", {
+      context,
+      status: error.status,
+      code: error.code,
+      detail: error.detail === undefined ? undefined : typeof error.detail === "string" ? error.detail : JSON.stringify(error.detail),
+    });
     const status = error.status === 0 ? 502 : error.status === 429 ? 429 : error.status >= 500 ? 502 : 422;
-    return fail(status, `Sarvam: ${error.message}`, { sarvamStatus: error.status, code: error.code });
+    return fail(status, `Sarvam: ${error.message}`, { sarvamStatus: error.status, code: error.code, detail: error.detail });
   }
   logger.error("route.unhandled_error", {
     context,
