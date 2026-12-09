@@ -95,8 +95,25 @@ function int(value: unknown): number | undefined {
   return Number.isFinite(n) && n >= 0 && n <= 500 ? n : undefined;
 }
 
+/**
+ * Sarvam returns output variables keyed by the names typed into the agent, so tolerate
+ * "Call Outcome" / "call-outcome" for `call_outcome`, and `{ value: … }` wrappers.
+ */
+export function normalizeAgentVariables(vars: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, raw] of Object.entries(vars ?? {})) {
+    const name = key.trim().toLowerCase().replace(/[\s-]+/g, "_");
+    const value =
+      raw && typeof raw === "object" && !Array.isArray(raw) && "value" in (raw as Record<string, unknown>)
+        ? (raw as Record<string, unknown>).value
+        : raw;
+    if (!(name in out) || out[name] === undefined || out[name] === null || out[name] === "") out[name] = value;
+  }
+  return out;
+}
+
 export function extractBookingRequirements(vars: Record<string, unknown> | null | undefined): BookingRequirements {
-  const v = vars ?? {};
+  const v = normalizeAgentVariables(vars);
   const out: BookingRequirements = {
     checkInDate: str(v.check_in_date),
     checkOutDate: str(v.check_out_date),
@@ -139,30 +156,71 @@ const WRONG_NUMBER_PATTERNS = [/\bwrong number\b/i, /\bno one (by|named) that na
 const NOT_INTERESTED_PATTERNS = [/\bnot interested\b/i, /\bno,? thank(s| you)\b/i, /\bnot (planning|looking)\b/i];
 
 /**
- * Returns the call outcome. Prefers Sarvam's post-call `call_outcome` output variable.
- * If the agent has no such variable configured, falls back to a conservative keyword
- * heuristic over what the customer said. Heuristic results are flagged for staff review.
+ * Booking signals in what the guest said. Transcripts arrive in English when Sarvam translates
+ * them and in the guest's own script otherwise, so each signal also lists Hindi and Gujarati words.
+ */
+const MONTHS_EN = "jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t|tember)?|oct(ober)?|nov(ember)?|dec(ember)?";
+const BOOKING_SIGNALS: RegExp[] = [
+  // A date: an English month, or a Hindi/Gujarati month name.
+  new RegExp(`\\b(${MONTHS_EN})\\b|जनवरी|फ़?रवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर|જાન્યુઆરી|ફેબ્રુઆરી|માર્ચ|એપ્રિલ|જૂન|જુલાઈ|ઓગસ્ટ|સપ્ટેમ્બર|ઓક્ટોબર|નવેમ્બર|ડિસેમ્બર`, "i"),
+  // Party size.
+  /\b(adults?|kids?|children|people|persons|guests|pax)\b|एडल्ट|वयस्क|बच्च|लोग|મહેમાન|પુખ્ત|બાળક/i,
+  // Rooms.
+  /\brooms?\b|रूम|कमर[ाे]|રૂમ/i,
+  // Intent to stay or book.
+  /\b(book(ing)?|reserv(e|ation)|stay|check.?in|check.?out|packages?|nights?)\b|बुक|बुकिंग|पैकेज|चेक.?इन|रात|બુક|પેકેજ|રાત/i,
+];
+
+/** Maps Sarvam's `call_outcome` onto our outcomes, tolerating case, punctuation and close wording. */
+export function parseDeclaredOutcome(value: unknown): CallOutcome | undefined {
+  const s = str(value)?.toLowerCase();
+  if (!s) return undefined;
+  const key = s.replace(/[^a-z_\s-]/g, "").trim().replace(/[\s-]+/g, "_");
+  if ((CALL_OUTCOME_VALUES as readonly string[]).includes(key)) return key as CallOutcome;
+  if (/opt(ed)?_?out|do_?not_?call|\bdnd\b|unsubscribe/.test(key)) return "opted_out";
+  if (/wrong_(number|person)/.test(key)) return "wrong_number";
+  if (/not_?interested|no_?interest|declin|refus|\bcold\b/.test(key)) return "not_interested";
+  if (/call_?back/.test(key)) return "callback_requested";
+  if (/human|transfer|(speak|talk)_.*(person|staff|manager|team)/.test(key)) return "human_requested";
+  if (/no_?conversation|voicemail|silen|no_?response|no_?answer|unreachable/.test(key)) return "no_conversation";
+  if (/interest|\bhot\b|hot_|warm|book|qualif|lead/.test(key)) return "interested";
+  return undefined;
+}
+
+export type OutcomeSource = "sarvam_output_variables" | "heuristic" | "none";
+
+/**
+ * Returns the call outcome, most trusted evidence first:
+ * 1. Sarvam's post-call `call_outcome` output variable (tolerant of wording).
+ * 2. Opt-out and wrong-number phrases in what the guest said: these always win.
+ * 3. Stay dates and party size that Sarvam extracted: the guest is planning a stay.
+ * 4. Other "not interested" phrases.
+ * 5. Booking signals in the guest's own words (dates, party size, rooms, booking intent).
+ * Results from steps 2–5 are marked `heuristic`, so the call page asks staff to check them.
  */
 export function determineOutcome(opts: {
   connected: boolean;
   variables: Record<string, unknown> | null | undefined;
   transcript: TranscriptTurn[] | undefined;
-}): { outcome: CallOutcome; source: "sarvam_output_variables" | "heuristic" | "none" } {
+}): { outcome: CallOutcome; source: OutcomeSource } {
   if (!opts.connected) return { outcome: "no_conversation", source: "none" };
 
-  const declared = str(opts.variables?.call_outcome)?.toLowerCase().replace(/[\s-]+/g, "_");
-  if (declared && (CALL_OUTCOME_VALUES as readonly string[]).includes(declared)) {
-    return { outcome: declared as CallOutcome, source: "sarvam_output_variables" };
-  }
+  const variables = normalizeAgentVariables(opts.variables);
+  const declared = parseDeclaredOutcome(variables.call_outcome);
+  if (declared) return { outcome: declared, source: "sarvam_output_variables" };
 
   const userText = (opts.transcript ?? [])
     .filter((t) => t.role === "user")
     .map((t) => t.text)
     .join(" \n ");
-  if (!userText.trim()) return { outcome: "no_conversation", source: "heuristic" };
+  const booking = extractBookingRequirements(variables);
+
   if (OPT_OUT_PATTERNS.some((p) => p.test(userText))) return { outcome: "opted_out", source: "heuristic" };
   if (WRONG_NUMBER_PATTERNS.some((p) => p.test(userText))) return { outcome: "wrong_number", source: "heuristic" };
+  if (isQualified(booking)) return { outcome: "interested", source: "heuristic" };
+  if (!userText.trim()) return { outcome: "no_conversation", source: "heuristic" };
   if (NOT_INTERESTED_PATTERNS.some((p) => p.test(userText))) return { outcome: "not_interested", source: "heuristic" };
+  if (BOOKING_SIGNALS.filter((p) => p.test(userText)).length >= 2) return { outcome: "interested", source: "heuristic" };
   return { outcome: "unknown", source: "heuristic" };
 }
 

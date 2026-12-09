@@ -109,6 +109,7 @@ export const instantOutboundPayloadSchema = z.looseObject({
   interaction_id: z.string().nullish(),
   failure_reason: z.string().nullish(),
   final_agent_variables: variables,
+  output_agent_variables: variables,
   webhook_config: z
     .looseObject({ url: z.string().nullish(), metadata: variables })
     .nullish(),

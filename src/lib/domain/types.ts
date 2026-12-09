@@ -504,6 +504,8 @@ export interface CallRecord {
   transcript?: TranscriptTurn[];
   extracted?: BookingRequirements;
   leadId?: string;
+  /** Set when staff recorded the guest's interest on the call page, overriding the AI's outcome. */
+  outcomeSetBy?: { uid: string; name?: string; at: number };
   sarvam: {
     attemptId?: string;
     interactionId?: string;

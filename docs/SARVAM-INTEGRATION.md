@@ -99,11 +99,21 @@ languages, variables or telephony connection. So:
 - `preferred_language`, `callback_time`;
 - `customer_comments`.
 
-The app reads them from the variables the agent returns at the end of the call. Booking
-details come only from these variables. If `call_outcome` is missing, the app falls back to a
-conservative keyword check of what the guest said: it recognises opt-out, wrong number and not
-interested, and otherwise leaves the outcome *unknown*. The call page says which source was
-used, so staff know when to check the transcript.
+The app reads them from the variables the agent returns at the end of the call. Names are
+matched loosely (`Call Outcome` works for `call_outcome`), and so are values (`Interested.` or
+`hot lead` count as `interested`). Booking details come only from these variables.
+
+If `call_outcome` is missing, the app decides from the evidence it has, in this order:
+
+1. opt-out or wrong-number phrases in what the guest said (these always win);
+2. stay dates and party size the agent extracted: the guest is **interested**;
+3. other "not interested" phrases;
+4. booking signals in the guest's own words (a month, adults, rooms, a package or booking),
+   in English, Hindi or Gujarati: two or more mean **interested**.
+
+Otherwise the outcome is *unknown*. Outcomes decided this way are marked as estimated on the
+call page. Staff can always set **Guest interest** on the call (interested, call back later,
+wants to talk to staff, not interested); the guest's lead follows that choice.
 
 ## Webhooks
 

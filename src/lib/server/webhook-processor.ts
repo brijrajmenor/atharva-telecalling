@@ -13,6 +13,7 @@ import { OPEN_LEAD_STATUSES } from "@/lib/domain/types";
 import {
   determineOutcome,
   extractBookingRequirements,
+  normalizeAgentVariables,
   leadStatusFor,
   mapConnectivityToCallStatus,
   mapInstantStatus,
@@ -180,7 +181,7 @@ export async function processCampaignAttempt(payload: CampaignAttemptPayload): P
     const status = mapConnectivityToCallStatus(payload.connectivity_status, payload.completion_status);
     const connected = status === "connected";
     const transcript = normalizeTranscript(payload.interaction_transcript);
-    const variables = { ...(payload.final_agent_variables ?? {}), ...(payload.output_agent_variables ?? {}) };
+    const variables = normalizeAgentVariables({ ...(payload.final_agent_variables ?? {}), ...(payload.output_agent_variables ?? {}) });
     const { outcome, source } = determineOutcome({ connected, variables, transcript });
     const extracted = connected ? extractBookingRequirements(variables) : undefined;
 
@@ -327,7 +328,7 @@ export async function refreshCallFromSarvam(hotelId: string, callId: string): Pr
       text: t.text,
     })),
   );
-  const variables = interaction?.agent_variables ?? {};
+  const variables = normalizeAgentVariables(interaction?.agent_variables);
   const connected = status === "connected" || (interaction?.duration_in_seconds ?? 0) > 0;
   const { outcome, source } = determineOutcome({ connected, variables, transcript: transcript ?? call.transcript });
   const extracted = connected ? extractBookingRequirements(variables) : undefined;
@@ -402,7 +403,7 @@ export async function processInstantOutbound(
     const status = mapInstantStatus(payload.status);
     const connected = status === "connected";
     const transcript = normalizeTranscript(payload.interaction_transcript);
-    const variables = payload.final_agent_variables ?? {};
+    const variables = normalizeAgentVariables({ ...(payload.final_agent_variables ?? {}), ...(payload.output_agent_variables ?? {}) });
     const { outcome, source } = determineOutcome({ connected, variables, transcript });
     const extracted = connected ? extractBookingRequirements(variables) : undefined;
     const now = Date.now();
