@@ -20,7 +20,7 @@
     "cn": "^0.5.2",
     "date-fns": "^4.4.0",
     "firebase": "^13.4.0",
-    "firebase-admin": "^14.6.0",
+    "firebase-admin": "^13.10.0",
     "lucide-react": "^1.89.0",
     "motion": "^15.0.2",
     "next": "16.5.1",
