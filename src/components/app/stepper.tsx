@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 /*
  * Step indicator adapted from the 21st.dev "Wizard Steps" component (@ddoemonn): numbered
- * markers joined by a rule that fills as steps complete. Restyled with the Concierge tokens.
+ * markers joined by a rule that fills as steps complete. Restyled with the Netcreators Voice tokens.
  * Completed steps can be revisited; future steps can't be skipped to.
  */
 

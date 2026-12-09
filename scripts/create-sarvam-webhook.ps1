@@ -18,7 +18,7 @@ $url = 'https://atharva-telecalling.netlify.app/api/webhooks/sarvam/campaign'
 $secure = Read-Host 'Paste your Sarvam Voice Agents API key (input hidden)' -AsSecureString
 $key = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
 
-$body = @{ name = 'Concierge campaigns signed'; url = $url } | ConvertTo-Json
+$body = @{ name = 'Netcreators Voice campaigns signed'; url = $url } | ConvertTo-Json
 $res = Invoke-RestMethod -Method Post `
   -Uri "https://apps.sarvam.ai/api/scheduling/v1/orgs/$org/workspaces/$workspace/webhooks" `
   -Headers @{ 'X-API-Key' = $key } -ContentType 'application/json' -Body $body

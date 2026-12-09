@@ -19,7 +19,7 @@ const POINTS = [
  * Split sign-in layout adapted from 21st.dev "Split Sign In Form" (diarmuradi/sign-in-3):
  * form column with a haloed icon badge, inset tinted panel on the right. Social sign-in, the
  * testimonial and the hardcoded-colour button were left out (admin-created accounts only, no
- * invented quotes, Concierge tokens only).
+ * invented quotes, Netcreators Voice tokens only).
  */
 export default function LoginPage() {
   return (
@@ -34,7 +34,7 @@ export default function LoginPage() {
               </span>
             </span>
             <div className="space-y-1.5">
-              <h1 className="font-heading text-display font-medium tracking-[-0.01em] text-balance">Sign in to Concierge</h1>
+              <h1 className="font-heading text-display font-medium tracking-[-0.01em] text-balance">Sign in to Netcreators Voice</h1>
               <p className="text-sm text-muted-foreground">Use the account your hotel admin created for you.</p>
             </div>
           </header>

@@ -5,7 +5,7 @@
 //  - The live "follow" mode (stick-to-bottom scrolling, conversation announcer) is removed:
 //    Sarvam delivers transcripts after a call ends, so transcripts here are always static.
 //  - The chatcn theme is no longer injected at runtime. Its --chatcn-* variables are mapped to
-//    the Concierge design tokens in globals.css, so the component follows light and dark themes.
+//    the Netcreators Voice design tokens in globals.css, so the component follows light and dark themes.
 //  - Call pages pass showTimestamps={false} and no onSeek: Sarvam has no per-line timings.
 
 import * as React from "react"

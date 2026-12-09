@@ -22,7 +22,7 @@ export function Brand({ className, size = "md" }: { className?: string; size?: "
       </span>
       <span className="flex flex-col leading-none">
         <span className={cn("font-heading font-medium tracking-[-0.01em]", size === "lg" ? "text-2xl" : "text-[1.0625rem]")}>
-          Concierge
+          Netcreators Voice
         </span>
         <span className="mt-1 text-[0.625rem] font-medium tracking-[0.14em] text-muted-foreground uppercase">Outbound calls</span>
       </span>

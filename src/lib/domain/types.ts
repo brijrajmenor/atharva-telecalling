@@ -1,5 +1,5 @@
 /**
- * Domain model for the hotel outbound calling platform.
+ * Domain model for Netcreators Voice, the hotel outbound calling platform.
  *
  * All records live in Firebase Realtime Database, scoped by hotel:
  *   /hotels/{hotelId}

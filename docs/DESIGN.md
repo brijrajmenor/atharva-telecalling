@@ -1,4 +1,4 @@
-# Design system: "Concierge"
+# Design system: Netcreators Voice
 
 ## Direction
 
@@ -98,12 +98,12 @@ their own tinted badge background over a card.
 
 The foundation is shadcn/ui (Radix, *radix-nova* style), restyled with the tokens above, in
 `src/components/ui`. Product components live in `src/components/app`. Several were adapted from
-21st.dev and restyled with Concierge tokens:
+21st.dev and restyled with Netcreators Voice tokens:
 
 | Component | Origin | Changes made here |
 | --- | --- | --- |
 | `AppShell` | 21st.dev *Dashboard Shell*, used as a layout reference | Collapsible rail on desktop and a sheet drawer on mobile; built from the project's own primitives. |
-| `Transcript` (`ui/transcript.tsx`) | chatcn *Transcript*, via 21st.dev | Timestamps and seeking turned off (Sarvam provides no per-line times); `--chatcn-*` variables mapped to Concierge tokens. |
+| `Transcript` (`ui/transcript.tsx`) | chatcn *Transcript*, via 21st.dev | Timestamps and seeking turned off (Sarvam provides no per-line times); `--chatcn-*` variables mapped to Netcreators Voice tokens. |
 | `FileDropzone` | 21st.dev *File Dropzone* | Single CSV file; keyboard and screen-reader labels; token colours. |
 | `Stepper` | 21st.dev *Wizard Steps* | Used by the import wizard; `aria-current="step"`. |
 | `TableToolbar` | 21st.dev *Data Table Toolbar* / *Filter Toolbar* | Search, facet filter menus that show their active count, and a selection bar for bulk actions. |

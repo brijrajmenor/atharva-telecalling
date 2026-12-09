@@ -34,7 +34,7 @@ src/
       webhooks/sarvam/     campaign (HMAC-signed) and outbound (per-call token)
       health/              Liveness probe
   components/
-    ui/                    shadcn/ui primitives (Radix), restyled with the Concierge tokens
+    ui/                    shadcn/ui primitives (Radix), restyled with the Netcreators Voice tokens
     app/                   Product components: AppShell, DataTable, Panel, StatusBadge, …
     providers/             Auth, hotel (current hotel, role, settings), theme
   config/agent/            The editable conversation design: prompt template and variables

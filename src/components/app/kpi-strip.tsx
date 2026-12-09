@@ -84,7 +84,7 @@ function KpiTile({ kpi, loading, comparison }: { kpi: Kpi; loading?: boolean; co
 /**
  * Headline figures as a single ruled ledger rather than a row of identical cards. Each tile
  * follows the 21st.dev "KPI Tile" anatomy (figure, change chip, trend line) restyled to the
- * Concierge tokens: display-serif figures, hairline rules, a muted sparkline with an accent tip.
+ * Netcreators Voice tokens: display-serif figures, hairline rules, a muted sparkline with an accent tip.
  */
 export function KpiStrip({
   items,

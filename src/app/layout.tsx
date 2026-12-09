@@ -13,7 +13,7 @@ const display = Newsreader({ variable: "--font-display", subsets: ["latin"], dis
 const code = Geist_Mono({ variable: "--font-code", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Concierge Calls", template: "%s · Concierge Calls" },
+  title: { default: "Netcreators Voice", template: "%s · Netcreators Voice" },
   description: "Outbound AI reservation calls for hotels, powered by Sarvam voice agents.",
   robots: { index: false, follow: false },
 };

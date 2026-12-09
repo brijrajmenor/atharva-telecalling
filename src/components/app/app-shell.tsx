@@ -23,7 +23,7 @@ import { Plus, Search, Sparkles, Megaphone, Users, PhoneCall, CalendarClock, Fil
 /*
  * Layout adapted from the 21st.dev "Dashboard Shell" (@isaiahbjork): a sidebar that folds to an
  * icon rail on wide screens and becomes a drawer below `lg`, a header bar with a breadcrumb, mono
- * group labels and an accent bar on the active item. Restyled with the Concierge tokens.
+ * group labels and an accent bar on the active item. Restyled with the Netcreators Voice tokens.
  */
 
 const COLLAPSE_KEY = "hop.sidebarCollapsed";
@@ -106,7 +106,7 @@ function SidebarBody({
         <Link
           href="/dashboard"
           onClick={onNavigate}
-          aria-label="Concierge, go to overview"
+          aria-label="Netcreators Voice, go to overview"
           className="inline-flex rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           {collapsed ? <BrandMark /> : <Brand />}

@@ -5,7 +5,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Design tokens — "Concierge" system.
+ * Design tokens — Netcreators Voice design system.
  * Warm linen surfaces, evergreen primary, brass accent used sparingly.
  * Every colour used by components comes from a token below; do not hardcode
  * colours in components. See docs/DESIGN.md for the rationale.
@@ -231,7 +231,7 @@
 }
 
 /*
- * Transcript (adapted from chatcn via 21st.dev): its --chatcn-* variables point at Concierge
+ * Transcript (adapted from chatcn via 21st.dev): its --chatcn-* variables point at Netcreators Voice
  * tokens so it follows the light and dark themes. Text colours use text-safe tokens only.
  */
 :root {

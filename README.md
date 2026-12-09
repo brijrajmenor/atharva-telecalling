@@ -1,4 +1,6 @@
-# Hotel AI Outbound Calling Platform
+# Netcreators Voice
+
+AI outbound calling for hotels, by Netcreators Automation.
 
 A web app for hotel reservation teams. It runs AI voice calls to guests who have asked about a
 stay, and turns the useful conversations into leads the team follows up. The conversations run
@@ -96,7 +98,7 @@ marker. They exist only in the emulator and never reach Sarvam.
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the pieces fit: data model, security rules, API routes, webhook pipeline. |
 | [docs/SARVAM-INTEGRATION.md](docs/SARVAM-INTEGRATION.md) | Which Sarvam APIs are used, what is done in the Sarvam dashboard, and the known limits. |
 | [docs/COMPLIANCE.md](docs/COMPLIANCE.md) | TRAI, DLT, NDNC, consent, opt-out and recording, and how the app enforces them. |
-| [docs/DESIGN.md](docs/DESIGN.md) | The "Concierge" design system: tokens, type, components and accessibility. |
+| [docs/DESIGN.md](docs/DESIGN.md) | The Netcreators Voice design system: tokens, type, components and accessibility. |
 
 ## Safety switches
 
