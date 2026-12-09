@@ -1,0 +1,103 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+
+    "hotels": {
+      "$hotelId": {
+        ".read": "auth != null && root.child('hotelMembers').child($hotelId).child(auth.uid).exists()",
+        ".write": false
+      }
+    },
+
+    "hotelMembers": {
+      "$hotelId": {
+        ".read": "auth != null && root.child('hotelMembers').child($hotelId).child(auth.uid).exists()",
+        ".write": false
+      }
+    },
+
+    "contacts": {
+      "$hotelId": {
+        ".read": "auth != null && root.child('hotelMembers').child($hotelId).child(auth.uid).exists()",
+        ".write": false,
+        ".indexOn": ["createdAt", "updatedAt", "phone", "eligible", "source"]
+      }
+    },
+
+    "suppressionList": {
+      "$hotelId": {
+        ".read": "auth != null && root.child('hotelMembers').child($hotelId).child(auth.uid).exists()",
+        ".write": false,
+        ".indexOn": ["createdAt"]
+      }
+    },
+
+    "campaigns": {
+      "$hotelId": {
+        ".read": "auth != null && root.child('hotelMembers').child($hotelId).child(auth.uid).exists()",
+        ".write": false,
+        ".indexOn": ["status", "createdAt"]
+      }
+    },
+
+    "calls": {
+      "$hotelId": {
+        ".read": "auth != null && root.child('hotelMembers').child($hotelId).child(auth.uid).exists()",
+        ".write": false,
+        ".indexOn": ["initiatedAt", "campaignId", "contactId", "status", "leadId"]
+      }
+    },
+
+    "leads": {
+      "$hotelId": {
+        ".read": "auth != null && root.child('hotelMembers').child($hotelId).child(auth.uid).exists()",
+        ".write": false,
+        ".indexOn": ["createdAt", "updatedAt", "status", "contactId", "campaignId", "assignedTo", "nextFollowUpAt"]
+      }
+    },
+
+    "followUps": {
+      "$hotelId": {
+        ".read": "auth != null && root.child('hotelMembers').child($hotelId).child(auth.uid).exists()",
+        ".write": false,
+        ".indexOn": ["leadId", "status", "dueAt", "assignedTo"]
+      }
+    },
+
+    "agentConfigurations": {
+      "$hotelId": {
+        ".read": "auth != null && root.child('hotelMembers').child($hotelId).child(auth.uid).exists()",
+        ".write": false
+      }
+    },
+
+    "settings": {
+      "$hotelId": {
+        ".read": "auth != null && root.child('hotelMembers').child($hotelId).child(auth.uid).exists()",
+        ".write": false
+      }
+    },
+
+    "webhookEvents": {
+      ".read": false,
+      ".write": false,
+      ".indexOn": ["hotelId", "receivedAt"]
+    },
+
+    "contactPhoneIndex": { ".read": false, ".write": false },
+    "leadByContact": { ".read": false, ".write": false },
+    "sarvamCampaignIndex": { ".read": false, ".write": false },
+    "callWebhookTokens": { ".read": false, ".write": false },
+    "campaignLaunchJobs": { ".read": false, ".write": false },
+    "contactCampaigns": { ".read": false, ".write": false },
+    "campaignDialled": { ".read": false, ".write": false }
+  }
+}

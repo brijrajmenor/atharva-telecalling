@@ -1,0 +1,16 @@
+# Netlify build settings. Netlify applies its OpenNext adapter to Next.js sites automatically,
+# so no plugin is listed here.
+#
+# Runtime settings do NOT belong in this file. Netlify reads netlify.toml only during the build;
+# its variables never reach the functions that serve the API and webhooks. Set every app
+# variable (including OUTBOUND_CALLING_ENABLED and its per-context values) in the Netlify UI:
+# Site configuration → Environment variables. See docs/DEPLOY-NETLIFY.md.
+
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  # Next.js 16 needs Node 20.9 or later.
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"
