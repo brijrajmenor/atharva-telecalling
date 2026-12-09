@@ -1,5 +1,8 @@
 # Deploying to Netlify
 
+> **Superseded.** The app now deploys to Render: see [DEPLOY-RENDER.md](DEPLOY-RENDER.md).
+> This guide is kept until the move is finished, then it and `netlify.toml` are deleted.
+
 The whole Next.js app runs on Netlify: the pages, the API routes and the Sarvam webhooks.
 Firebase provides only Authentication and the Realtime Database, on the free Spark plan. Nothing
 is deployed to Firebase except the database security rules.

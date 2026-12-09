@@ -48,7 +48,7 @@ import { cn } from "@/lib/utils";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_ROWS = 20_000;
-/** Rows per request: keeps each request well under Netlify's 6 MB body and 60 s limits. */
+/** Rows per request: keeps each request small and short (under 6 MB and 60 s, common host limits). */
 const CHUNK = 1000;
 const SKIP = "__skip";
 /** Numbers per duplicate check; the check-phones route accepts up to 5,000. */

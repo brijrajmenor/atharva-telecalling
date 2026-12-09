@@ -36,7 +36,7 @@ resume and test call:
    hear the agent first, but they still need the other two gates.
 2. **Sarvam credentials** are set on the server.
 3. **`OUTBOUND_CALLING_ENABLED=true`** is set in the hosting environment. This is a separate,
-   deliberate step: someone with Netlify access turns calling on after the checklist is done.
+   deliberate step: someone with Render access turns calling on after the checklist is done.
 
 Pausing is always allowed. Resuming is checked against the gates again.
 

@@ -1,0 +1,81 @@
+# Render Blueprint for Netcreators Voice. Full guide: docs/DEPLOY-RENDER.md.
+#
+# Render → New → Blueprint → pick this repository. Render reads this file, creates the web
+# service and asks for every variable marked `sync: false`. Those values are entered once in the
+# Render dashboard and never stored in this file. Later edits to this file are applied on the
+# next Blueprint sync; values typed in the dashboard are kept.
+#
+# The app runs as one always-on Node server (`next start`), so webhooks from Sarvam are answered
+# at once. A free instance would sleep after 15 minutes idle and miss or delay them.
+
+services:
+  - type: web
+    name: netcreators-voice
+    runtime: node
+    # 0.5 CPU / 512 MB, the smallest paid instance (never sleeps). If the dashboard shows the
+    # service restarting for lack of memory, change this to 1c-2g.
+    plan: 0.5c-512mb
+    # Closest Render region to India. It can't be changed after the service is created.
+    region: singapore
+    branch: main
+    autoDeployTrigger: commit
+    # Dev dependencies (TypeScript, Tailwind) are needed to build. NODE_ENV is only set to
+    # production at runtime on Render, so `npm ci` installs them.
+    buildCommand: npm ci && npm run build
+    # `next start` listens on $PORT (Render sets it) on 0.0.0.0, as Render requires.
+    startCommand: npm start
+    healthCheckPath: /api/health
+    # Time Render waits on a redeploy for in-flight requests (webhooks, uploads) to finish.
+    maxShutdownDelaySeconds: 30
+    envVars:
+      # Same Node line as local development and .node-version. Next.js 16 needs 20.9 or later.
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+
+      # Firebase web app (public identifiers, built into the browser bundle).
+      - key: NEXT_PUBLIC_FIREBASE_API_KEY
+        sync: false
+      - key: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+        sync: false
+      - key: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+        sync: false
+      - key: NEXT_PUBLIC_FIREBASE_DATABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_FIREBASE_APP_ID
+        sync: false
+      - key: NEXT_PUBLIC_USE_FIREBASE_EMULATORS
+        value: "false"
+
+      # Firebase Admin (server only). FIREBASE_PRIVATE_KEY is a secret.
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_CLIENT_EMAIL
+        sync: false
+      - key: FIREBASE_PRIVATE_KEY
+        sync: false
+      - key: FIREBASE_DATABASE_URL
+        sync: false
+
+      # Sarvam (server only). The API key and signing secret are secrets.
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: SARVAM_ORG_ID
+        sync: false
+      - key: SARVAM_WORKSPACE_ID
+        sync: false
+      - key: SARVAM_API_BASE_URL
+        value: https://apps.sarvam.ai/api
+      - key: SARVAM_WEBHOOK_ID
+        sync: false
+      - key: SARVAM_WEBHOOK_SIGNING_SECRET
+        sync: false
+
+      # APP_BASE_URL is optional on Render: without it the app uses RENDER_EXTERNAL_URL
+      # (https://<service>.onrender.com). Set it only when you add a custom domain.
+
+      # Master switch for real calls. Keep "false" until the compliance checklist is done
+      # (docs/COMPLIANCE.md), then change it in the Render dashboard.
+      - key: OUTBOUND_CALLING_ENABLED
+        value: "false"

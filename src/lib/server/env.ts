@@ -40,9 +40,13 @@ export function getWebhookSigningSecret(): string | undefined {
   return process.env.SARVAM_WEBHOOK_SIGNING_SECRET?.trim() || undefined;
 }
 
-/** Public HTTPS origin of this app, used to build webhook URLs for Sarvam. */
+/**
+ * Public HTTPS origin of this app, used to build webhook URLs for Sarvam. APP_BASE_URL wins
+ * (set it for a custom domain); on Render, RENDER_EXTERNAL_URL (https://<service>.onrender.com)
+ * is used when it is not set.
+ */
 export function getAppBaseUrl(): string | null {
-  const url = process.env.APP_BASE_URL?.trim();
+  const url = process.env.APP_BASE_URL?.trim() || process.env.RENDER_EXTERNAL_URL?.trim();
   if (!url) return null;
   return url.replace(/\/+$/, "");
 }

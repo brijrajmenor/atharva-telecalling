@@ -25,7 +25,7 @@ member can mark a lead *Booking confirmed*, and only by entering the reservation
 
 ## Stack
 
-- **Next.js 16** (App Router, Cache Components) with TypeScript, deployed to **Netlify**.
+- **Next.js 16** (App Router, Cache Components) with TypeScript, deployed to **Render** as one Node server (`render.yaml`).
 - **Firebase Authentication** and **Realtime Database**, on the free **Spark** plan. The app
   uses no Firebase Hosting, Cloud Functions or Firestore.
 - **Tailwind CSS 4**, **shadcn/ui** (Radix), **Lucide** icons, **Motion** and **Recharts**. Some
@@ -94,7 +94,8 @@ marker. They exist only in the emulator and never reach Sarvam.
 | Document | Read it for |
 | --- | --- |
 | [docs/SETUP.md](docs/SETUP.md) | Setting up Firebase, Sarvam and Vobiz, step by step. |
-| [docs/DEPLOY-NETLIFY.md](docs/DEPLOY-NETLIFY.md) | Deploying to Netlify: environment variables, webhooks, limits, go-live checks. |
+| [docs/DEPLOY-RENDER.md](docs/DEPLOY-RENDER.md) | Deploying to Render: the Blueprint, environment variables, webhooks, go-live checks. |
+| [docs/DEPLOY-NETLIFY.md](docs/DEPLOY-NETLIFY.md) | The previous Netlify setup, kept until the move to Render is finished. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the pieces fit: data model, security rules, API routes, webhook pipeline. |
 | [docs/SARVAM-INTEGRATION.md](docs/SARVAM-INTEGRATION.md) | Which Sarvam APIs are used, what is done in the Sarvam dashboard, and the known limits. |
 | [docs/COMPLIANCE.md](docs/COMPLIANCE.md) | TRAI, DLT, NDNC, consent, opt-out and recording, and how the app enforces them. |

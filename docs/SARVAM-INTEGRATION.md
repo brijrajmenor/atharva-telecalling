@@ -136,10 +136,10 @@ Both routes:
 
 To check the pipeline without a live call, run `npm run webhook:test`.
 
-**On Netlify:** the route reads the raw request text before parsing anything, so the HMAC
-covers exactly the bytes Sarvam signed. This can't be exercised locally against Netlify itself.
-After the first deploy, run one campaign with a single guest (or point `npm run webhook:test
--- --url https://<site>.netlify.app` at a test campaign) and check that the delivery shows as
+**In production:** the route reads the raw request text before parsing anything, so the HMAC
+covers exactly the bytes Sarvam signed. After the first deploy, run one campaign with a single
+guest (or point `npm run webhook:test -- --url https://<service>.onrender.com` at a test
+campaign) and check that the delivery shows as
 *Processed* in **Settings → Sarvam & Vobiz → Webhooks**. A 401 there means the signature
 headers or the secret don't match.
 
@@ -151,10 +151,10 @@ headers or the secret don't match.
 | **No live call events or audio.** | No live transcript or listen-in. | **Live calls** shows dialing and in-progress state from the records the app keeps, and points to Sarvam's own monitoring. |
 | **The campaign start time can't be edited after creation.** | A slow upload could miss the start. | Schedules the start at least 5 minutes after launch and uploads in batches before it. |
 | **No documented format for exclusion (`stop_file`) cohorts.** | Opt-outs from a campaign that has already started can't be removed through the API. | The app checks each guest's eligibility again before every upload batch. A guest who opts out after being queued is listed on the campaign as a **pending exclusion**, with instructions to add them to an exclusion cohort in the Sarvam dashboard and then mark it handled. They stay on the app's do-not-call list either way. |
-| **At most 1000 guests per cohort stream.** | Large lists need several requests. | Batches of 500, one request each, within Netlify's 60-second limit. |
+| **At most 1000 guests per cohort stream.** | Large lists need several requests. | Batches of 500, one short request each. |
 | **Instant-outbound webhooks are unsigned.** | Anyone could post to the URL. | A per-call random token is checked against a stored hash. |
 | **Webhooks can be lost** (for example during a redeploy). | A call may stay *Dialing*. | **Fetch from Sarvam** on the call page reads the attempt, interaction and transcript from the Analytics API. |
-| **Recordings can be large; Netlify streams up to 20 MB per response.** | Very long calls may not play in the app. | Recordings are streamed, never stored. Managers can play them only if the hotel allows it. For very long calls, use the Sarvam dashboard. Sarvam's retention settings control how long they are kept. |
+| **Recordings can be large.** | Very long calls take a while to load in the app. | Recordings are streamed, never stored. Managers can play them only if the hotel allows it. For very long calls, use the Sarvam dashboard. Sarvam's retention settings control how long they are kept. |
 | **Analytics lists are cached for about 60 s and rate-limited.** | *Fetch from Sarvam* may need a minute after a call ends. | 429 responses are retried with `Retry-After`; the error shown says to try again shortly. |
 | **The app can't query the NDNC registry or verify DLT registration.** | Compliance can't be checked automatically. | Admin attestation plus per-contact consent and NDNC fields. See [COMPLIANCE.md](COMPLIANCE.md). |
 

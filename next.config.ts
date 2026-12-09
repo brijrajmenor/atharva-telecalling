@@ -55,11 +55,11 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  // Supported by Netlify's OpenNext adapter (docs.netlify.com, "Next.js on Netlify").
+  // Works with a plain `next start` server, as on Render (Next.js docs, "Self-hosting").
   cacheComponents: true,
   // Partial Prefetching (Next.js 16.3+) is set explicitly so the build doesn't warn. `false` keeps
-  // the per-link prefetching this app was built and tested with. Netlify doesn't yet document
-  // support for App Shell prefetches; enable it only after checking a deploy preview.
+  // the per-link prefetching this app was built and tested with. Enable it only after checking
+  // the prefetch requests in the browser's network tab on a test deploy.
   partialPrefetching: false,
   poweredByHeader: false,
   experimental: {

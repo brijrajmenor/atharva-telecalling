@@ -63,7 +63,7 @@ async function sendBatches(url: string, isCancelled: () => boolean, onProgress: 
 
 /**
  * Launch runs as one short request that creates the Sarvam campaign, then one request per batch
- * of 500 guests, so no single request comes near Netlify's 60-second function limit. The loop
+ * of 500 guests, so every request stays short (well under common 60-second host limits). The loop
  * lives in the browser; if the tab closes, "Continue upload" on the campaign picks up where it
  * stopped.
  */

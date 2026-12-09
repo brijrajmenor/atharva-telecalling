@@ -75,7 +75,7 @@ function SarvamPanel({ readiness: r, admin }: { readiness: IntegrationStatus | n
   return (
     <Panel
       title="Sarvam"
-      description="Credentials live only in the hosting environment's variables (Netlify). This page shows whether each is present, never the values."
+      description="Credentials live only in the hosting environment's variables (Render). This page shows whether each is present, never the values."
       actions={
         admin && (
           <Button
@@ -114,7 +114,7 @@ function SarvamPanel({ readiness: r, admin }: { readiness: IntegrationStatus | n
             <Flag ok={r.sarvamOrgId && r.sarvamWorkspaceId} label="Organisation and workspace" hint="SARVAM_ORG_ID, SARVAM_WORKSPACE_ID" />
             <Flag ok={r.sarvamWebhookId} label="Campaign webhook ID" hint="SARVAM_WEBHOOK_ID — the webhook you register in Sarvam for campaign results" />
             <Flag ok={r.sarvamWebhookSecret} label="Webhook signing secret" hint="SARVAM_WEBHOOK_SIGNING_SECRET — used to verify every result Sarvam sends" />
-            <Flag ok={!!r.appBaseUrl?.startsWith("https://")} label="Public HTTPS address" hint={r.appBaseUrl ? `APP_BASE_URL = ${r.appBaseUrl}` : "APP_BASE_URL — your Netlify site URL"} />
+            <Flag ok={!!r.appBaseUrl?.startsWith("https://")} label="Public HTTPS address" hint={r.appBaseUrl ? `APP_BASE_URL = ${r.appBaseUrl}` : "APP_BASE_URL — your site's public address (set automatically on Render)"} />
             <Flag ok={r.callingEnabled} label="Outbound calling switched on" hint="OUTBOUND_CALLING_ENABLED — set to true only after the compliance checklist is verified" />
           </ul>
           {result && (

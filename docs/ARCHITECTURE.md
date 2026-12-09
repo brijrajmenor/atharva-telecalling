@@ -16,9 +16,10 @@
 4. **Calling is gated in three places:** the admin compliance checklist, configured
    credentials, and the `OUTBOUND_CALLING_ENABLED` server switch. Each contact's eligibility is
    checked again at upload time.
-5. **Serverless-sized requests.** Every request finishes well inside Netlify's 60-second limit.
-   Long jobs, such as uploading a campaign's contacts, are split into steps that the browser
-   drives one at a time.
+5. **Short requests.** Every request finishes in seconds. Long jobs, such as uploading a
+   campaign's contacts, are split into steps that the browser drives one at a time, so a
+   redeploy or a closed tab never loses more than one step. (The design dates from Netlify's
+   60-second function limit and suits any host.)
 
 ## Layout
 
@@ -57,7 +58,7 @@ database.rules.json        Realtime Database security rules
   Components requires.
 - **`partialPrefetching: false`** is set explicitly. Next.js 16.3 warns when Cache Components is
   on and this option is unset; `false` keeps per-link prefetching. See
-  [DEPLOY-NETLIFY.md](DEPLOY-NETLIFY.md).
+  [DEPLOY-RENDER.md](DEPLOY-RENDER.md).
 - **Route files export only HTTP handlers.** Shared logic lives in `lib/server`.
 - **No `proxy.ts`.** Authentication is checked in each API route, through the `hotelRoute`
   helper, and security headers, including a CSP, come from `headers()` in `next.config.ts`.

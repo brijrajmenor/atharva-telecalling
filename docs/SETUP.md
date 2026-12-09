@@ -3,7 +3,7 @@
 This guide sets up the services the app depends on, in order:
 
 1. [Firebase](#1-firebase-spark-plan) (Auth + Realtime Database, free Spark plan)
-2. [Netlify](#2-netlify), a short pointer: the full guide is [DEPLOY-NETLIFY.md](DEPLOY-NETLIFY.md)
+2. [Render](#2-render), a short pointer: the full guide is [DEPLOY-RENDER.md](DEPLOY-RENDER.md)
 3. [The first admin and hotel](#3-first-admin-and-first-hotel)
 4. [Sarvam](#4-sarvam-voice-agents): the API key, webhook and agent
 5. [Vobiz](#5-vobiz-number), connected through Sarvam
@@ -17,13 +17,13 @@ Local development with emulators is covered [at the end](#local-development).
 
 The app uses Firebase **Authentication** (email and password) and the **Realtime Database**
 only. Both are free on Spark. Do not turn on Firebase Hosting, Cloud Functions, App Hosting or
-Firestore, and do not upgrade to Blaze: Netlify runs the server code.
+Firestore, and do not upgrade to Blaze: Render runs the server code.
 
 1. Create a project at <https://console.firebase.google.com>.
 2. **Authentication → Sign-in method:** enable **Email/Password**. Leave the other providers
    off.
-3. **Authentication → Settings → Authorized domains:** add your Netlify domain
-   (`<site>.netlify.app`) and any custom domain.
+3. **Authentication → Settings → Authorized domains:** add your Render domain
+   (`<service>.onrender.com`) and any custom domain.
 4. **Realtime Database → Create database.** Pick a location near India, for example
    `asia-southeast1`, and start in **locked mode**.
 5. **Deploy the security rules** from this repository. This deploys only the database rules and
@@ -39,17 +39,17 @@ Firestore, and do not upgrade to Blaze: Netlify runs the server code.
 7. **Project settings → Service accounts → Generate new private key.** From the downloaded JSON,
    copy `project_id`, `client_email` and `private_key` into `FIREBASE_PROJECT_ID`,
    `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY`. Treat this file like a password: never
-   commit it, and delete the download once the values are stored in Netlify.
+   commit it, and delete the download once the values are stored in Render.
 
 > **Spark limits to watch:** 100 simultaneous database connections, 1 GB stored and 10 GB
 > downloaded per month. Every open browser tab holds one connection. A single hotel team stays
 > far below these limits, but check **Realtime Database → Usage** after launch.
 
-## 2. Netlify
+## 2. Render
 
-Create the Netlify site and add every environment variable before you continue. Sarvam needs
-the site's public HTTPS address for its webhooks. Follow [DEPLOY-NETLIFY.md](DEPLOY-NETLIFY.md),
-then come back here.
+Create the Render service from the Blueprint (`render.yaml`) and add every environment variable
+before you continue. Sarvam needs the service's public HTTPS address for its webhooks. Follow
+[DEPLOY-RENDER.md](DEPLOY-RENDER.md), then come back here.
 
 ## 3. First admin and first hotel
 
@@ -90,7 +90,7 @@ details and makes you that hotel's first **admin**. Add the rest of the team fro
 ### 4.2 Campaign webhook (signed)
 
 1. Sarvam dashboard → **Settings → Webhooks** → create a webhook:
-   - **URL:** `https://<site>.netlify.app/api/webhooks/sarvam/campaign`. The exact address is
+   - **URL:** `https://<service>.onrender.com/api/webhooks/sarvam/campaign`. The exact address is
      shown in the app under **Settings → Sarvam & Vobiz → Webhooks**.
    - **Signing secret:** create the webhook with one.
 2. Store the webhook's ID as `SARVAM_WEBHOOK_ID`. Store the signing secret (it starts with
@@ -145,7 +145,7 @@ Vobiz connects to Sarvam, not to this app:
 
 1. An admin completes **Settings → Compliance**. Every item needs a tick, and the record keeps
    who confirmed it and when.
-2. Only then set `OUTBOUND_CALLING_ENABLED=true` in Netlify and redeploy. This second,
+2. Only then set `OUTBOUND_CALLING_ENABLED=true` in Render and redeploy. This second,
    deliberate step is the server's master switch: while it is off, the API refuses launches and
    test calls whatever the checklist says.
 3. Import contacts with consent and NDNC status recorded, create a campaign, and launch.
