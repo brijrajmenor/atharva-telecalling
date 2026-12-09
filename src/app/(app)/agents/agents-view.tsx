@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+
 import { Bot, ChevronRight, Plus } from "lucide-react";
 import { useMemo } from "react";
 import { DemoBadge } from "@/components/app/demo-badge";
@@ -85,7 +86,7 @@ export function AgentsView() {
                       </span>
                       <span className="block truncate text-xs text-muted-foreground">
                         {a.agentName} · starts in {a.primaryLanguage}
-                        {a.supportedLanguages.length > 1 ? ` · ${a.supportedLanguages.length} languages` : ""}
+                        {(a.supportedLanguages?.length ?? 0) > 1 ? ` · ${a.supportedLanguages.length} languages` : ""}
                         {a.sarvam?.agentPhoneNumbers?.length ? ` · calls from ${formatPhone(a.sarvam.agentPhoneNumbers[0])}` : ""}
                       </span>
                     </span>

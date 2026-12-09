@@ -1,4 +1,5 @@
 import { INSTRUCTION_TEMPLATE } from "@/config/agent/hotel-agent-prompt";
+import { normalizeAgentConfig } from "@/lib/domain/agent-config";
 import { INPUT_VARIABLES, OUTPUT_VARIABLES } from "@/config/agent/output-variables";
 import type { AgentConfiguration, CampaignLanguageMode, Contact } from "@/lib/domain/types";
 import type { SarvamCohortUserRecord } from "./types";
@@ -18,7 +19,8 @@ function bulletList(items: string[]): string {
   return clean.length ? clean.map((s) => `- ${s}`).join("\n") : "- (none provided — say the team will confirm)";
 }
 
-export function renderInstruction(config: AgentConfiguration): string {
+export function renderInstruction(raw: AgentConfiguration): string {
+  const config = normalizeAgentConfig(raw);
   const rooms = config.roomCategories.length
     ? config.roomCategories
         .map((r) => `- ${r.name}${r.description ? `: ${r.description}` : ""}${r.rateGuidance ? ` (rate guidance: ${r.rateGuidance})` : ""}`)

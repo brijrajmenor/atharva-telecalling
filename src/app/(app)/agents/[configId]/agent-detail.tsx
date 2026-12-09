@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { normalizeAgentConfig } from "@/lib/domain/agent-config";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -29,7 +30,7 @@ export function AgentDetail() {
   const router = useRouter();
   const { hotelId, apiBase, can } = useHotel();
   const agent = useRtdbValue<AgentConfiguration>(hotelId ? `agentConfigurations/${hotelId}/${configId}` : null);
-  const c = agent.data;
+  const c = agent.data ? normalizeAgentConfig(agent.data) : null;
   const tab: Tab = params.get("tab") === "setup" ? "setup" : "config";
 
   if (agent.loading) {

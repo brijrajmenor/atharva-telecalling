@@ -83,3 +83,14 @@ describe("readiness and cohort records", () => {
     expect(toCohortUser(contact, config, "English").app_overrides?.initial_language_name).toBe("English");
   });
 });
+
+describe("configurations read back from the Realtime Database", () => {
+  it("renders when empty lists were dropped on save", () => {
+    // RTDB stores no empty arrays, so a config saved without rooms or FAQs loses those keys.
+    const stored = { ...config } as Partial<AgentConfiguration>;
+    delete stored.roomCategories;
+    delete stored.faqs;
+    delete stored.facilities;
+    expect(() => renderInstruction(stored as AgentConfiguration)).not.toThrow();
+  });
+});
