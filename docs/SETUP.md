@@ -53,12 +53,14 @@ then come back here.
 
 ## 3. First admin and first hotel
 
-Only a **platform admin** can add a hotel. Create the first one from your computer, using the
-same Firebase service account values in `.env.local`:
+Only a **platform admin** can add a hotel. Create the first one from your computer, pointing
+`--key` at the service-account JSON you downloaded in step 1.7:
 
 ```powershell
-npm run bootstrap-admin -- --email you@yourhotel.com --name "Your Name"
+npm run bootstrap-admin -- --key "C:\path	o\service-account.json" --email you@yourhotel.com --name "Your Name"
 ```
+
+Without `--key`, the script uses `.env.local`, which normally targets the local emulators.
 
 - If the account doesn't exist, the script creates it and prints a one-time password-reset link.
   Open the link to choose a password.
